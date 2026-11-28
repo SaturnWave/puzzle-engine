@@ -39,9 +39,18 @@ puzzle-engine/                         (engine repo, shared by both games)
   (shared client package)                   Shared.Client: offer-screen logic, analytics adapter, game-session
                                             and day counters, input, UI kit -> PuzzleCore, PuzzleMeta, PuzzleClient
 covered-lot/                           (Covered Lot's game repo, with its own Unity project)
-  Assets/Generated/PuzzleCore/         DLLs + golden replays staged by sync-engine.sh (precompiled refs)
-  Assets/CoveredLot/   CoveredLot.Client.asmdef     -> Shared.Client, PuzzleCore, PuzzleCore.Jam
-  Assets/Tests/        Client.Tests.asmdef          EngineSmokeTest: replays the golden records
+  Assets/Generated/PuzzleCore/         DLLs staged by sync-engine.sh (precompiled refs); golden replays from P11
+  Assets/Generated/Resources/Levels/   the pack's level texts and presentation file, staged by sync-engine.sh
+  Assets/CoveredLot/Core/   CoveredLot.Core.asmdef     -> PuzzleCore, PuzzleCore.Jam; no UnityEngine: the
+                                                        catalogue, play session and screen models (text, layout)
+  Assets/CoveredLot/Client/ CoveredLot.Client.asmdef   -> CoveredLot.Core, PuzzleCore, PuzzleCore.Jam, and
+                                                        Shared.Client from P11: the Unity screens, no rules or text
+  Assets/CoveredLot/Editor/ CoveredLot.Editor.asmdef   project settings and scene setup
+  Assets/Tests/        EditMode and PlayMode tests (tr-TR, sv-SE); from P11 also Client.Tests.asmdef with
+                       EngineSmokeTest, which replays the golden records
+  dotnet/              the .NET build of Core's same files with its xUnit tests (tr-TR / sv-SE), a port of the
+                       Unity-bound API policy, and CoveredLot.UnityChecks, which reads what Unity builds
+  tools/               sync-engine.sh, check.sh (every check, Unity's included), build-android.sh, scan-before-push.sh
 (Sealed Vials' game repo)              (its own Unity project, laid out the same way)
   Assets/SealedVials/  SealedVials.Client.asmdef    -> Shared.Client, PuzzleCore, PuzzleCore.Sort
 ```
