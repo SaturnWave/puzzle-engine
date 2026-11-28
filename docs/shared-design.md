@@ -40,12 +40,13 @@ puzzle-engine/                         (engine repo, shared by both games)
                                             and day counters, input, UI kit -> PuzzleCore, PuzzleMeta, PuzzleClient
 covered-lot/                           (Covered Lot's game repo, with its own Unity project)
   Assets/Generated/PuzzleCore/         DLLs staged by sync-engine.sh (precompiled refs); golden replays from P11
-  Assets/Generated/Resources/Levels/   the pack's level texts and presentation file, staged by sync-engine.sh
+  Assets/Generated/Resources/Levels/   the pack's level texts, its presentation file and the Example, staged by sync-engine.sh
   Assets/CoveredLot/Core/   CoveredLot.Core.asmdef     -> PuzzleCore, PuzzleCore.Jam; no UnityEngine: the
                                                         catalogue, play session and screen models (text, layout)
   Assets/CoveredLot/Client/ CoveredLot.Client.asmdef   -> CoveredLot.Core, PuzzleCore, PuzzleCore.Jam, and
                                                         Shared.Client from P11: the Unity screens, no rules or text
-  Assets/CoveredLot/Editor/ CoveredLot.Editor.asmdef   project settings and scene setup
+  Assets/CoveredLot/Editor/ CoveredLot.Editor.asmdef   -> CoveredLot.Core, CoveredLot.Client; editor only:
+                                                        project settings, scene setup, Android dev build
   Assets/Tests/        EditMode and PlayMode tests (tr-TR, sv-SE); from P11 also Client.Tests.asmdef with
                        EngineSmokeTest, which replays the golden records
   dotnet/              the .NET build of Core's same files with its xUnit tests (tr-TR / sv-SE), a port of the
@@ -510,7 +511,7 @@ public static class Interstitials { public static InterstitialSlot After(LevelEn
 
 **Settled since then:**
 - **The daily's counted attempts:** N = 1, in both games (Q9, §8).
-- **K24:** it applies in full, narrowed by Q43 (Q33). Its ad rules are above, and its purchase side is decided in production. Under it the games are 13+ (K24's audience), with a minimum of iOS 15 (K24's floor; Covered Lot re-checks it against the chosen Unity LTS in P11). K24 allows no subscriptions, only a 28-day non-renewing pass; that is part of the purchase side. Real-money equivalents on gold prices were confirmed on 2026-11-07 (above).
+- **K24:** it applies in full, narrowed by Q43 (Q33). Its ad rules are above, and its purchase side is decided in production. Under it the games are 13+ (K24's audience), with a minimum of iOS 15 (K24's floor; Covered Lot re-checks it against the chosen Unity LTS in P11, and did so early at its simple UI's gate: Unity 6.3 players need iOS 15 or later). K24 allows no subscriptions, only a 28-day non-renewing pass; that is part of the purchase side. Real-money equivalents on gold prices were confirmed on 2026-11-07 (above).
 
 **To design in the meta design, after the greybox, before any of it is built (Q11; Covered Lot P14).** None of it is in the greybox, and the money step (P8) builds gold, money and interstitials only. Sealed Vials' questions 2 (the streak) and 6 (paid random rewards) are decided with it. The Money sections and the mode tables still describe the game without these systems until this design is done.
 - **Lives:** max lives, minutes per life, and what a fail, a quit and a restart cost (a deduction game needs free restarts for thinking). Also the out-of-lives screen, with the timer as the free route; gold and ad refills; and which modes use lives (Campaign only is the obvious default).
