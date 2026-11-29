@@ -5,6 +5,7 @@ using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using PuzzleCore.Validation;
 using Xunit;
 using static PuzzleCore.Tests.Validation.ValidationRecords;
@@ -46,7 +47,7 @@ namespace PuzzleCore.Tests.Validation
             var levels = new List<LotLevel> { SixBySixBoard() };
             for (int slot = 0; slot < 5; slot++)
             {
-                levels.Add(Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot))).Level.Level);
+                levels.Add(Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot), Plans.Golden)).Level.Level);
             }
 
             for (int index = 0; index < levels.Count; index++)

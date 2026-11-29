@@ -12,6 +12,7 @@ using PuzzleCore.Play;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -54,7 +55,7 @@ namespace PuzzleCore.Tests.Gen
         {
             // The pack first, before any bot plays it: if the generator changed it, nothing below compares like with like
             // (TC25). Stop and ask.
-            SimBuild build = LotSim.Build(Pack, LotSim.FirstSlots(100));
+            SimBuild build = LotSim.Build(Pack, Plans.Golden, LotSim.FirstSlots(100));
             string packPin = Sha256(PackLines(build));
             Assert.True(packPin == PackPin, "The calibration pack changed (pin " + packPin + "): stop and ask before re-pinning (TC25).");
 

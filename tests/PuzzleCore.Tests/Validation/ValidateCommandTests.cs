@@ -42,7 +42,7 @@ namespace PuzzleCore.Tests.Validation
         public void A_record_of_a_given_pack_s_level_is_found()
         {
             PackId goldenGen = PackId.Parse("golden-gen").Or(default);
-            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(goldenGen, 1));
+            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(goldenGen, Plans.Golden, 1));
             string record = Saved("golden-gen-0", RecordOfBuiltSlot(goldenGen, 0));
 
             CliResult result = CliProcess.Run("validate", "--pack", pack, record);
@@ -53,9 +53,9 @@ namespace PuzzleCore.Tests.Validation
         [Fact]
         public void A_given_pack_comes_before_the_embedded_one_of_its_id()
         {
-            // A campaign-jam pack whose slot 0 is another level than the embedded pack's: its first try was refused.
-            BuiltLevel embedded = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(0))).Level;
-            GradedLotPack other = LotPackWriter.Build(CampaignJam, 1, NoveltyWindow.Empty.With(LotShape.Of(embedded.Level)));
+            // A campaign-jam pack whose slot 0 is another level than the embedded pack's: the level that shape would give is refused.
+            LotLevel embedded = CommittedCampaign.Level(0);
+            GradedLotPack other = LotPackWriter.Build(CampaignJam, Plans.Golden, 1, NoveltyWindow.Empty.With(LotShape.Of(embedded)));
             string pack = SavedPack("other-campaign.pack.json", other);
             string record = Saved("other-slot-0", Write(CampaignJam, "campaign-jam-0000", other.Levels[0].Built.Level, PlayMode.Campaign));
 
@@ -110,7 +110,7 @@ namespace PuzzleCore.Tests.Validation
         [Fact]
         public void Two_given_packs_of_one_id_exit_2()
         {
-            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), 1));
+            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), Plans.Golden, 1));
 
             CliResult result = CliProcess.Run("validate", "--pack", pack, "--pack", pack, GoldenPath("six-by-six-win.pc-record.json"));
 
@@ -123,7 +123,7 @@ namespace PuzzleCore.Tests.Validation
         public void Validate_without_a_record_after_its_packs_prints_its_usage(bool withPack)
         {
             string[] arguments = withPack
-                ? new[] { "validate", "--pack", SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), 1)) }
+                ? new[] { "validate", "--pack", SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), Plans.Golden, 1)) }
                 : new[] { "validate", "--pack" };
 
             CliResult result = CliProcess.Run(arguments);
@@ -178,24 +178,24 @@ namespace PuzzleCore.Tests.Validation
         [Fact]
         public void A_record_of_a_campaign_pack_level_is_found()
         {
-            // campaign-jam slot 24 is covered (D1); its par path wins.
-            BuiltLevel built = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(24))).Level;
+            // The embedded campaign pack's first covered level, won along a path the solver finds.
+            PackedLot covered = CommittedCampaign.Pack.Levels.First(level => level.Lot.IsCoveredLevel);
+            var solved = Assert.IsType<SolveResult<Exit>.Solved>(LotSolver.SolveFrom(covered.Lot, LotState.Start(covered.Lot), new NodeBudget(1_000_000)));
             string record = Saved(
-                "slot-24",
-                Write(CampaignJam, "campaign-jam-0024", built.Level, PlayMode.Campaign, built.ParPath.Select(exit => Move(exit.Piece.Value)).ToArray()));
+                "first-covered",
+                Write(CampaignJam, covered.Level.Value, covered.Lot, PlayMode.Campaign, solved.Path.Select(exit => Move(exit.Piece.Value)).ToArray()));
 
             CliResult result = CliProcess.Run("validate", record);
 
-            Assert.True(built.Level.IsCoveredLevel);
-            Assert.Equal((0, record + ": Valid, won, moves " + built.ParPath.Count + "\nvalid 1/1\n"), (result.ExitCode, result.Output));
+            Assert.Equal((0, record + ": Valid, won, moves " + solved.Path.Count + "\nvalid 1/1\n"), (result.ExitCode, result.Output));
         }
 
         [Fact]
         public void A_level_outside_the_embedded_packs_is_unknown_even_though_it_could_be_built()
         {
-            // Slot 100 is past the campaign pack's 100 slots, and golden-gen is no embedded pack.
+            // The slot after the campaign's last is in no pack (a golden-plan level is built for it), and golden-gen is no embedded pack.
             PackId goldenGen = PackId.Parse("golden-gen").Or(default);
-            string past = Saved("past", RecordOfBuiltSlot(CampaignJam, 100));
+            string past = Saved("past", RecordOfBuiltSlot(CampaignJam, Plans.CampaignLength));
             string otherPack = Saved("other-pack", RecordOfBuiltSlot(goldenGen, 0));
 
             CliResult result = CliProcess.Run("validate", past, otherPack);
@@ -308,7 +308,7 @@ namespace PuzzleCore.Tests.Validation
         /// <summary>A record with no actions of a slot the builder can build.</summary>
         private static string RecordOfBuiltSlot(PackId pack, int slot)
         {
-            LotLevel level = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack, new LevelIndex(slot))).Level.Level;
+            LotLevel level = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack, new LevelIndex(slot), Plans.Golden)).Level.Level;
             return Write(pack, pack.Value + "-" + slot.ToString("0000", CultureInfo.InvariantCulture), level, PlayMode.Campaign);
         }
 

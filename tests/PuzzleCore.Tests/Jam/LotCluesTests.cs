@@ -3,6 +3,7 @@ using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using Xunit;
 using static PuzzleCore.Tests.Jam.Boards;
 
@@ -651,16 +652,16 @@ namespace PuzzleCore.Tests.Jam
             // Graded at the plan's rung, one step per cover, the plain level's geometry, minimal tags.
             int planned = 0;
             int covered = 0;
-            for (int index = LotContentPlan.FirstCoveredLevel; index < 100; index++)
+            for (int index = 0; index < 100; index++)
             {
                 var slot = new LevelIndex(index);
-                if (!LotContentPlan.CoversFor(slot).TryGet(out CoverPlan? plan))
+                if (!Plans.Golden.For(slot).Covers.TryGet(out CoverPlan? plan))
                 {
                     continue;
                 }
 
                 planned++;
-                if (!(LotGenerator.Generate(Pack, slot, LotContentPlan.For(slot)) is GenerateResult.Generated plain)
+                if (!(LotGenerator.Generate(Pack, slot, Plans.Golden.For(slot).Plain) is GenerateResult.Generated plain)
                     || !(LotCoverer.Cover(plain.Lot.Level, Pack, slot, plan) is CoverResult.Covered result))
                 {
                     continue;
@@ -731,7 +732,7 @@ namespace PuzzleCore.Tests.Jam
         private static LotLevel PlainLevel(int index)
         {
             var slot = new LevelIndex(index);
-            return Assert.IsType<GenerateResult.Generated>(LotGenerator.Generate(Pack, slot, LotContentPlan.For(slot))).Lot.Level;
+            return Assert.IsType<GenerateResult.Generated>(LotGenerator.Generate(Pack, slot, Plans.Golden.For(slot).Plain)).Lot.Level;
         }
 
         /// <summary>The lowest piece of each of the first four colours met in piece order.</summary>

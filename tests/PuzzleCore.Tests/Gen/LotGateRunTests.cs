@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using PuzzleCore.Gen;
 using PuzzleCore.Jam;
+using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
 using PuzzleCore.Tests.Jam;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -23,7 +25,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void The_campaigns_first_slots_pass_every_check()
         {
-            ReadOnlyArray<PackSlot> slots = LotGateRun.Build(Campaign, 30);
+            ReadOnlyArray<PackSlot> slots = LotGateRun.Build(Campaign, Plans.Golden, 30);
 
             GateRun run = LotGateRun.Check(Campaign, slots);
 
@@ -40,7 +42,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void Each_kind_of_fault_is_counted_once_for_each_level_that_has_it()
         {
-            BuiltLevel good = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, 1)[0].Result).Level;
+            BuiltLevel good = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, Plans.Golden, 1)[0].Result).Level;
             ReadOnlyArray<Exit> peakOfFour = Exits(0, 1, 3, 6, 4, 7, 2, 5, 8);
             var slots = new List<PackSlot>
             {
@@ -76,7 +78,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void A_generator_fault_in_a_slots_tries_fails_the_run()
         {
-            BuiltLevel good = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, 1)[0].Result).Level;
+            BuiltLevel good = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, Plans.Golden, 1)[0].Result).Level;
             var faulted = new PackSlot(new LevelIndex(0), new BuildResult.Built(good) { FailedPlainTries = ReadOnlyArray.Of(TryFailure.LoaderRejected) });
 
             GateRun run = LotGateRun.Check(Campaign, ReadOnlyArray.Of(faulted));
@@ -88,7 +90,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void A_level_text_round_trips_only_when_it_reads_loads_and_writes_back_to_itself()
         {
-            string text = LotText.Write(Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, 1)[0].Result).Level.Level);
+            string text = LotText.Write(Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, Plans.Golden, 1)[0].Result).Level.Level);
 
             Assert.True(LotGateRun.RoundTrips(text));
             Assert.False(LotGateRun.RoundTrips("not a level text"));
@@ -102,7 +104,7 @@ namespace PuzzleCore.Tests.Gen
             int read = 0;
             IEnumerable<PackSlot> Counted()
             {
-                foreach (PackSlot slot in LotGateRun.Slots(Campaign))
+                foreach (PackSlot slot in LotGateRun.Slots(Campaign, Plans.Golden))
                 {
                     read++;
                     yield return slot;
@@ -116,6 +118,18 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(Enumerable.Range(0, 64), slots.Select(slot => slot.Slot.Value));
             Assert.Equal(63, slots.Count(slot => slot.Result is BuildResult.Built));
             Assert.IsType<BuildResult.Rejected>(slots[62].Result);
+        }
+
+        [Fact]
+        public void A_run_over_a_plan_that_ends_first_stops_at_the_plans_last_slot()
+        {
+            // A three-slot plan of the golden plan's first board (P10): asked for ten levels, the run reads its three slots.
+            var board = new LotSlotPlan(Plans.Golden.For(new LevelIndex(0)).Plain, Option.None<CoverPlan>(), LotGates.None);
+            var plan = new LotContentPlan(new GeneratorVersion(9), 20, ReadOnlyArray.Of(new LotSegment(Option.Some(3), ReadOnlyArray.Of(board))));
+
+            ReadOnlyArray<PackSlot> slots = LotGateRun.Build(Campaign, plan, 10);
+
+            Assert.Equal(new[] { 0, 1, 2 }, slots.Select(slot => slot.Slot.Value));
         }
 
         [Fact]
@@ -157,7 +171,7 @@ namespace PuzzleCore.Tests.Gen
             // The reader takes pillars in any order and the loader keeps them as a set, so the writer puts them back ascending:
             // only the write-back comparison tells the reversed text from the canonical one.
             LotLevel level = Enumerable.Range(30, 20)
-                .Select(slot => LotPackBuilder.Build(Campaign, new LevelIndex(slot)))
+                .Select(slot => LotPackBuilder.Build(Campaign, new LevelIndex(slot), Plans.Golden))
                 .OfType<BuildResult.Built>()
                 .Select(built => built.Level.Level)
                 .First(candidate => System.Numerics.BitOperations.PopCount(candidate.Pillars) >= 2);

@@ -2,6 +2,7 @@ using System;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Jam
@@ -65,7 +66,7 @@ namespace PuzzleCore.Tests.Jam
             Assert.Equal(Option.Some(built.PeakPar), plan.PeakPar);
         }
 
-        private static BuiltLevel Build(LevelIndex index) => LotPackBuilder.Build(Pack, index) is BuildResult.Built built
+        private static BuiltLevel Build(LevelIndex index) => LotPackBuilder.Build(Pack, index, Plans.Golden) is BuildResult.Built built
             ? built.Level
             : throw new InvalidOperationException("grades-test slot " + index.ToString() + " was rejected.");
     }

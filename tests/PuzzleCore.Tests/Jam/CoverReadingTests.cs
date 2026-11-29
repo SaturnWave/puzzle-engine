@@ -6,6 +6,7 @@ using PuzzleCore.Play;
 using PuzzleCore.Randomness;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using Xunit;
 using static PuzzleCore.Tests.Jam.Boards;
 
@@ -275,7 +276,7 @@ namespace PuzzleCore.Tests.Jam
             PackId pack = PackId.Parse(packText).Or(default);
             for (int slot = 0; slot < 100; slot++)
             {
-                if (LotPackBuilder.Build(pack, new LevelIndex(slot)) is BuildResult.Built built && built.Level.Deduction.TryGet(out DeductionGrade.Graded? grade))
+                if (LotPackBuilder.Build(pack, new LevelIndex(slot), Plans.Golden) is BuildResult.Built built && built.Level.Deduction.TryGet(out DeductionGrade.Graded? grade))
                 {
                     yield return (slot, built.Level.Level, grade.Rung);
                 }

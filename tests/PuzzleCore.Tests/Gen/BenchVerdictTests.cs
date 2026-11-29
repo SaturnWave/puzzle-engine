@@ -5,6 +5,7 @@ using PuzzleCore.Gen;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -282,9 +283,9 @@ namespace PuzzleCore.Tests.Gen
         /// </summary>
         private static BenchEvidence Evidence()
         {
-            BuiltLevel built = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, 1)[0].Result).Level;
-            IEnumerable<BenchLevel> levels = Enumerable.Range(0, 36).Select(slot => new BenchLevel(new LevelIndex(slot), Level, built));
-            var build = new BenchBuild(36, ReadOnlyArray.CopyOf(levels), ReadOnlyArray.Empty<BenchReject>(), new BuildBudgets(100, 1, new ClueChecks(100, 1), 0));
+            BuiltLevel built = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, Plans.Golden, 1)[0].Result).Level;
+            IEnumerable<BenchLevel> levels = Enumerable.Range(0, LotBenchPlan.CycleSlots).Select(slot => new BenchLevel(new LevelIndex(slot), Level, built));
+            var build = new BenchBuild(LotBenchPlan.CycleSlots, ReadOnlyArray.CopyOf(levels), ReadOnlyArray.Empty<BenchReject>(), new BuildBudgets(100, 1, new ClueChecks(100, 1), 0));
             ReadOnlyArray<TimedSamples> checks = ReadOnlyArray.CopyOf(LotBench.Checks.Select(check => Timed(check, 1)));
             var gate = new GateRun(Campaign, 1010, 1000, 190, 0, 0, 0, 0, 0, 0, new BuildBudgets(1000, 0, ClueChecks.None, 0));
             var greybox = new GreyboxEstimate(CoveredTicksPerLevel: 100_000, PlainTicksPerLevel: 20_000);

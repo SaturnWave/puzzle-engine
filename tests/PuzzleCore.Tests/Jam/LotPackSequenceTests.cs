@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Jam
@@ -22,7 +23,7 @@ namespace PuzzleCore.Tests.Jam
         [Fact]
         public void The_window_holds_the_last_twenty_levels_built_and_no_rejected_slot()
         {
-            var sequence = new LotPackSequence(WithAReject);
+            var sequence = new LotPackSequence(WithAReject, Plans.Golden);
             var built = new List<LotShape>();
             int rejected = 0;
             for (int index = 0; index < 45; index++)
@@ -51,8 +52,8 @@ namespace PuzzleCore.Tests.Jam
         public void A_slot_with_a_recent_shape_is_built_differently()
         {
             // The window holds slot 0's own level before the sequence starts, as if a level before it had that shape.
-            BuiltLevel alone = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(0))).Level;
-            var sequence = new LotPackSequence(CampaignJam, NoveltyWindow.Empty.With(LotShape.Of(alone.Level)));
+            BuiltLevel alone = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(0), Plans.Golden)).Level;
+            var sequence = new LotPackSequence(CampaignJam, Plans.Golden, NoveltyWindow.Empty.With(LotShape.Of(alone.Level)));
 
             BuiltLevel gated = Assert.IsType<BuildResult.Built>(sequence.BuildNext().Result).Level;
 
@@ -68,7 +69,7 @@ namespace PuzzleCore.Tests.Jam
             // it is alone. A gate that kept looking at the starting window would refuse slot 1's try.
             BuiltLevel one = Alone(1);
 
-            ReadOnlyArray<PackSlot> slots = LotPackSequence.First(CampaignJam, 2, FullWindowStartingWith(one));
+            ReadOnlyArray<PackSlot> slots = LotPackSequence.First(CampaignJam, Plans.Golden, 2, FullWindowStartingWith(one));
 
             Assert.Equal(
                 LotText.Fingerprint(one.Level),
@@ -79,19 +80,19 @@ namespace PuzzleCore.Tests.Jam
         public void A_pack_s_first_slots_are_those_slots_built_alone_when_no_shape_repeats()
         {
             // campaign-jam slots 0-29 have no repeat, so the gate refuses no try: the pin of what the gate leaves alone.
-            ReadOnlyArray<PackSlot> slots = LotPackSequence.First(CampaignJam, 30);
+            ReadOnlyArray<PackSlot> slots = LotPackSequence.First(CampaignJam, Plans.Golden, 30);
 
             Assert.Equal(30, slots.Count);
             Assert.Equal(
-                Enumerable.Range(0, 30).Select(slot => Summary(slot, LotPackBuilder.Build(CampaignJam, new LevelIndex(slot)))),
+                Enumerable.Range(0, 30).Select(slot => Summary(slot, LotPackBuilder.Build(CampaignJam, new LevelIndex(slot), Plans.Golden))),
                 slots.Select(slot => Summary(slot.Slot.Value, slot.Result)));
         }
 
         [Fact]
         public void A_negative_count_of_slots_is_refused()
         {
-            Assert.Equal("count", Assert.Throws<ArgumentOutOfRangeException>(() => LotPackSequence.First(CampaignJam, -1)).ParamName);
-            Assert.Empty(LotPackSequence.First(CampaignJam, 0));
+            Assert.Equal("count", Assert.Throws<ArgumentOutOfRangeException>(() => LotPackSequence.First(CampaignJam, Plans.Golden, -1)).ParamName);
+            Assert.Empty(LotPackSequence.First(CampaignJam, Plans.Golden, 0));
         }
 
         [Fact]
@@ -99,8 +100,8 @@ namespace PuzzleCore.Tests.Jam
         {
             var slot = new LevelIndex(39);
 
-            var rejected = Assert.IsType<BuildResult.Rejected>(LotPackBuilder.Build(WithAReject, slot));
-            var plain = Assert.IsType<GenerateResult.Rejected>(LotGenerator.Generate(WithAReject, slot, LotContentPlan.For(slot)));
+            var rejected = Assert.IsType<BuildResult.Rejected>(LotPackBuilder.Build(WithAReject, slot, Plans.Golden));
+            var plain = Assert.IsType<GenerateResult.Rejected>(LotGenerator.Generate(WithAReject, slot, Plans.Golden.For(slot).Plain));
 
             Assert.Equal(BuildFailure.PlainRejected, rejected.Reason);
             Assert.Equal(LotGenerator.TriesPerSlot, rejected.GeneratorTries.Count);
@@ -112,7 +113,7 @@ namespace PuzzleCore.Tests.Jam
         {
             PackId pack = PackId.Parse("cover-hunt-111160").Or(default);
 
-            var rejected = Assert.IsType<BuildResult.Rejected>(LotPackBuilder.Build(pack, new LevelIndex(44)));
+            var rejected = Assert.IsType<BuildResult.Rejected>(LotPackBuilder.Build(pack, new LevelIndex(44), Plans.Golden));
 
             Assert.Equal(BuildFailure.CoverRejected, rejected.Reason);
             Assert.Empty(rejected.GeneratorTries);
@@ -121,7 +122,7 @@ namespace PuzzleCore.Tests.Jam
         [Fact]
         public void The_generator_version_is_one()
         {
-            Assert.Equal(1, LotPackBuilder.GeneratorVersion.Value);
+            Assert.Equal(1, Plans.Golden.GeneratorVersion.Value);
         }
 
         /// <summary>Twenty shapes: <paramref name="oldest"/>'s first, then those of campaign-jam slots 2-20.</summary>
@@ -129,7 +130,7 @@ namespace PuzzleCore.Tests.Jam
             .Aggregate(NoveltyWindow.Empty.With(LotShape.Of(oldest.Level)), (window, slot) => window.With(LotShape.Of(Alone(slot).Level)));
 
         internal static BuiltLevel Alone(int slot) =>
-            Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot))).Level;
+            Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot), Plans.Golden)).Level;
 
         private static string Summary(int slot, BuildResult result) => slot.ToString(CultureInfo.InvariantCulture) + " " + result switch
         {

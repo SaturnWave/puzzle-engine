@@ -8,6 +8,7 @@ using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Jam
@@ -70,10 +71,10 @@ namespace PuzzleCore.Tests.Jam
                 for (int index = 0; index < 100; index++)
                 {
                     var slot = new LevelIndex(index);
-                    if (LotContentPlan.CoversFor(slot).TryGet(out CoverPlan? plan))
+                    if (Plans.Golden.For(slot).Covers.TryGet(out CoverPlan? plan))
                     {
                         string head = packText + " " + index.ToString("0000", CultureInfo.InvariantCulture) + " " + ContractNames.Of(plan.Rung);
-                        lines.Add(head + " " + Outcome(LotPackBuilder.Build(pack, slot)));
+                        lines.Add(head + " " + Outcome(LotPackBuilder.Build(pack, slot, Plans.Golden)));
                     }
                 }
             }

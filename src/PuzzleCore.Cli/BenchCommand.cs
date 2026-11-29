@@ -12,20 +12,23 @@ using PuzzleCore.Randomness;
 namespace PuzzleCore.Cli
 {
     /// <summary>
-    /// "bench &lt;benchCount&gt; &lt;gateLevels&gt; [outDir]" (P9, TC16): measures the first benchCount slots of the bench
-    /// pack (<see cref="LotBench"/>), times the fail screen at each fail position and with both its solves run out, runs the
-    /// engineering gate's check of campaign-jam's first gateLevels levels (<see cref="LotGateRun"/>), timing each slot's
-    /// build for the greybox estimate, and prints <see cref="BenchVerdict"/>'s judgement. With outDir it writes
-    /// <see cref="LotBenchFiles"/>' files, creating the folder first so a bad path fails at once. Exit code 0 when the gate
-    /// passes, 1 when it fails or the run is too small to judge it, 2 on bad arguments or an output folder it cannot make or
-    /// write. Only the times vary between runs; each fail screen and each overrun is timed as the fastest of
-    /// <see cref="TimingRuns"/> runs after one that warms it, so a stall on the PC does not count as the phone's time.
+    /// "bench &lt;benchCount&gt; &lt;gateLevels&gt; [outDir] [--plan &lt;plan.json&gt;]" (P9, TC16): measures the first
+    /// benchCount slots of the bench pack (<see cref="LotBench"/>), times the fail screen at each fail position and with
+    /// both its solves run out, runs the engineering gate's check of campaign-jam's first gateLevels levels under the content
+    /// plan (the golden plan without the option, <see cref="PlanOption"/>; its bot gates played, P10)
+    /// (<see cref="LotGateRun"/>), timing each slot's build for the greybox estimate, and prints
+    /// <see cref="BenchVerdict"/>'s judgement. With outDir it writes <see cref="LotBenchFiles"/>' files, creating the folder
+    /// first so a bad path fails at once. Exit code 0 when the gate passes, 1 when it fails, the run is too small to judge
+    /// it or a gate's bot run breaks the engine's rules, 2 on bad arguments, a plan with fewer slots than gateLevels or an
+    /// output folder it cannot make or write. Only the times vary between runs; each fail screen and each overrun is timed
+    /// as the fastest of <see cref="TimingRuns"/> runs after one that warms it, so a stall on the PC does not count as the
+    /// phone's time.
     /// </summary>
     internal static class BenchCommand
     {
         private const int TimingRuns = 3;
 
-        private const string Usage = "usage: bench <benchCount> <gateLevels> [outDir]\n";
+        private const string Usage = "usage: bench <benchCount> <gateLevels> [outDir] [--plan <plan.json>]\n";
 
 #if DEBUG
         private const string BuildKind = "debug";
@@ -37,11 +40,16 @@ namespace PuzzleCore.Cli
             ? pack
             : throw new InvalidOperationException("The campaign pack id is malformed.");
 
-        public static int Run(string benchText, string gateText, string? outDirectory, TextWriter output)
+        public static int Run(string benchText, string gateText, string? outDirectory, LotContentPlan plan, TextWriter output)
         {
             if (!TryCount(benchText, out int benchCount) || !TryCount(gateText, out int gateLevels))
             {
                 output.Write(Usage);
+                return 2;
+            }
+
+            if (PlanOption.EndsBefore(plan, gateLevels, output))
+            {
                 return 2;
             }
 
@@ -85,9 +93,20 @@ namespace PuzzleCore.Cli
             output.Write("rewind fallback: needed at " + Number(fallbackCases) + " of " + Number(fails.Count) + " fail positions\n");
 
             var slotTimes = new List<TimedSlot>();
-            ReadOnlyArray<PackSlot> slots = LotGateRun.UntilBuilt(TimedBuilds(LotGateRun.Slots(GatePack), slotTimes), gateLevels);
+            ReadOnlyArray<PackSlot> slots;
+            try
+            {
+                slots = LotGateRun.UntilBuilt(TimedBuilds(LotGateRun.Slots(GatePack, plan), slotTimes), gateLevels);
+            }
+            catch (InvalidOperationException fault)
+            {
+                // The bot gates play the bots while the gate run's slots are built (P10); a run that breaks the engine's rules says where.
+                output.Write("engine fault: " + fault.Message + "\n");
+                return 1;
+            }
+
             GateRun gate = LotGateRun.Check(GatePack, slots);
-            Option<GreyboxEstimate> greybox = GreyboxEstimate.Of(slotTimes);
+            Option<GreyboxEstimate> greybox = GreyboxEstimate.Of(slotTimes, plan);
             output.Write(GateLines(gate, slotTimes.Sum(slot => slot.Ticks), greybox));
 
             if (outDirectory is not null && !Wrote(timed, fails, outDirectory, output))

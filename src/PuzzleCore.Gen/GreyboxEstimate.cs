@@ -9,7 +9,8 @@ namespace PuzzleCore.Gen
     /// <summary>
     /// The greybox pack's build time, estimated from the gate run (P9): the time the covered slots took per covered level they
     /// built, and the plain slots' per plain level, for the greybox pack's 40 covered and 40 plain levels (Q31). A rejected
-    /// slot's time counts against its kind, and a slot's kind is its plan's: covered when the content plan gives it covers.
+    /// slot's time counts against its kind, and a slot's kind is its plan's: covered when the content plan the gate run
+    /// built gives it covers.
     /// </summary>
     public sealed record GreyboxEstimate(long CoveredTicksPerLevel, long PlainTicksPerLevel)
     {
@@ -20,14 +21,14 @@ namespace PuzzleCore.Gen
         /// <summary>The greybox pack's whole build time, in ticks of 100 ns.</summary>
         public long Ticks => (CoveredLevels * CoveredTicksPerLevel) + (PlainLevels * PlainTicksPerLevel);
 
-        /// <summary>None unless the slots built at least one covered and one plain level.</summary>
-        public static Option<GreyboxEstimate> Of(IEnumerable<TimedSlot> slots)
+        /// <summary>None unless the slots, built from <paramref name="plan"/>, built at least one covered and one plain level.</summary>
+        public static Option<GreyboxEstimate> Of(IEnumerable<TimedSlot> slots, LotContentPlan plan)
         {
             var covered = new KindTotal();
             var plain = new KindTotal();
             foreach (TimedSlot timed in slots)
             {
-                KindTotal kind = LotContentPlan.CoversFor(timed.Slot.Slot).HasValue ? covered : plain;
+                KindTotal kind = plan.For(timed.Slot.Slot).Covers.HasValue ? covered : plain;
                 kind.Add(timed.Ticks, timed.Slot.Result is BuildResult.Built);
             }
 

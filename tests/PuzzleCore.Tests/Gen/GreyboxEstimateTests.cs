@@ -2,6 +2,7 @@ using System;
 using PuzzleCore.Gen;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -17,8 +18,8 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void The_estimate_takes_each_kinds_time_per_level_it_built_for_forty_levels_of_each()
         {
-            // Slots 24 and 29 are covered in the content plan, and the others plain. A rejected slot's time counts against its kind.
-            BuildResult built = LotGateRun.Build(Campaign, 1)[0].Result;
+            // Slots 24 and 29 are covered in the golden plan, and the others plain. A rejected slot's time counts against its kind.
+            BuildResult built = LotGateRun.Build(Campaign, Plans.Golden, 1)[0].Result;
             TimedSlot[] slots =
             {
                 new(new PackSlot(new LevelIndex(0), built), 300),
@@ -28,7 +29,7 @@ namespace PuzzleCore.Tests.Gen
                 new(new PackSlot(new LevelIndex(29), new BuildResult.Rejected(BuildFailure.CoverRejected)), 2_000),
             };
 
-            Assert.True(GreyboxEstimate.Of(slots).TryGet(out GreyboxEstimate? estimate));
+            Assert.True(GreyboxEstimate.Of(slots, Plans.Golden).TryGet(out GreyboxEstimate? estimate));
             Assert.Equal(new GreyboxEstimate(CoveredTicksPerLevel: 3_000, PlainTicksPerLevel: 600), estimate);
             Assert.Equal((40 * 3_000L) + (40 * 600L), estimate.Ticks);
         }
@@ -36,13 +37,13 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void There_is_no_estimate_without_a_built_level_of_each_kind()
         {
-            BuildResult built = LotGateRun.Build(Campaign, 1)[0].Result;
+            BuildResult built = LotGateRun.Build(Campaign, Plans.Golden, 1)[0].Result;
             var coverRejected = new BuildResult.Rejected(BuildFailure.CoverRejected);
             var plainRejected = new BuildResult.Rejected(BuildFailure.PlainRejected);
 
-            Assert.False(GreyboxEstimate.Of(new TimedSlot[] { new(new PackSlot(new LevelIndex(0), built), 1), new(new PackSlot(new LevelIndex(24), coverRejected), 1) }).HasValue);
-            Assert.False(GreyboxEstimate.Of(new TimedSlot[] { new(new PackSlot(new LevelIndex(1), plainRejected), 1), new(new PackSlot(new LevelIndex(24), built), 1) }).HasValue);
-            Assert.False(GreyboxEstimate.Of(Array.Empty<TimedSlot>()).HasValue);
+            Assert.False(GreyboxEstimate.Of(new TimedSlot[] { new(new PackSlot(new LevelIndex(0), built), 1), new(new PackSlot(new LevelIndex(24), coverRejected), 1) }, Plans.Golden).HasValue);
+            Assert.False(GreyboxEstimate.Of(new TimedSlot[] { new(new PackSlot(new LevelIndex(1), plainRejected), 1), new(new PackSlot(new LevelIndex(24), built), 1) }, Plans.Golden).HasValue);
+            Assert.False(GreyboxEstimate.Of(Array.Empty<TimedSlot>(), Plans.Golden).HasValue);
         }
     }
 }

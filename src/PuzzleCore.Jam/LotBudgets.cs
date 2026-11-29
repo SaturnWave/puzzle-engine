@@ -3,8 +3,9 @@ namespace PuzzleCore.Jam
     /// <summary>
     /// Covered Lot's default node budgets (P9, TC16). Budgets count nodes, never time, so every machine gets the same answers.
     /// The generator's budgets are the ones it had before P9; the bench confirmed them at the content caps, where none of
-    /// its tries ran out. They shape the levels it makes: changing one changes generated content and bumps
-    /// <see cref="LotPackBuilder.GeneratorVersion"/>. The fail screen's budgets are P9's, set from the bench.
+    /// its tries ran out. They shape the levels it makes: changing one changes generated content and gives every content
+    /// plan a new generator version (<see cref="LotContentPlan.GeneratorVersion"/>, Q29). The fail screen's budgets are
+    /// P9's, set from the bench.
     /// </summary>
     public static class LotBudgets
     {

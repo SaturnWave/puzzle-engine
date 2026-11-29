@@ -54,7 +54,7 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(0, result.ExitCode);
             Assert.Equal(3, lines.Length);
             Assert.StartsWith("rung-sample-00 0024 plan=D1 ", lines[0], StringComparison.Ordinal);
-            Assert.Equal("D1: planned 1, built 1, plain rejected 0, cover rejected 0, rate 1000 per mille (covering alone: 1000 per mille)", lines[1]);
+            Assert.Equal("D1: planned 1, built 1, plain rejected 0, cover rejected 0, gates rejected 0, rate 1000 per mille (covering alone: 1000 per mille)", lines[1]);
             Assert.EndsWith(" ms", lines[2], StringComparison.Ordinal);
         }
 
@@ -67,13 +67,13 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal(1, result.ExitCode);
             Assert.Equal("probe4-00 0024 plan=D1 REJECTED PlainRejected", lines[0]);
-            Assert.Equal("D1: planned 1, built 0, plain rejected 1, cover rejected 0, rate 0 per mille (covering alone: none covered)", lines[1]);
+            Assert.Equal("D1: planned 1, built 0, plain rejected 1, cover rejected 0, gates rejected 0, rate 0 per mille (covering alone: none covered)", lines[1]);
         }
 
         [Fact]
         public void Rungs_with_bad_arguments_exits_2_with_its_usage()
         {
-            const string Usage = "usage: rungs <packPrefix> <packCount 1-100> <slotCount>\n";
+            const string Usage = "usage: rungs <packPrefix> <packCount 1-100> <slotCount> [--plan <plan.json>]\n";
 
             Assert.Equal((2, Usage), Pair(CliProcess.Run("rungs", "rung-sample", "0", "25")));
             Assert.Equal((2, Usage), Pair(CliProcess.Run("rungs", "rung-sample", "101", "25")));

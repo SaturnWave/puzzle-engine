@@ -13,6 +13,7 @@ using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Tests.Bot;
 using PuzzleCore.Tests.Jam;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -26,7 +27,7 @@ namespace PuzzleCore.Tests.Gen
     {
         private static readonly LevelIndex[] Sample = { new(0), new(62), new(24), new(44), new(64) };
 
-        private static readonly Lazy<SimPack> Simulated = new(() => LotSim.Run(CampaignLevels.Pack, Sample, Settings(4, withFailCauses: true)));
+        private static readonly Lazy<SimPack> Simulated = new(() => LotSim.Run(CampaignLevels.Pack, Plans.Golden, Sample, Settings(4, withFailCauses: true)));
 
         [Fact]
         public void Every_profile_runs_200_times_and_every_run_is_won_or_fills_the_bays()
@@ -118,7 +119,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void One_worker_and_four_give_the_same_runs_and_write_byte_identical_files()
         {
-            SimPack alone = LotSim.Run(CampaignLevels.Pack, Sample, Settings(1, withFailCauses: true));
+            SimPack alone = LotSim.Run(CampaignLevels.Pack, Plans.Golden, Sample, Settings(1, withFailCauses: true));
 
             Assert.Equal(RunLines(Simulated.Value), RunLines(alone));
             Assert.Equal(FilesWritten(Simulated.Value), FilesWritten(alone));
@@ -290,8 +291,8 @@ namespace PuzzleCore.Tests.Gen
             BuiltLevel zero = LotPackSequenceTests.Alone(0);
             BuiltLevel one = LotPackSequenceTests.Alone(1);
 
-            SimBuild gated = LotSim.Build(CampaignLevels.Pack, LotSim.FirstSlots(1), NoveltyWindow.Empty.With(LotShape.Of(zero.Level)));
-            SimBuild moved = LotSim.Build(CampaignLevels.Pack, LotSim.FirstSlots(2), LotPackSequenceTests.FullWindowStartingWith(one));
+            SimBuild gated = LotSim.Build(CampaignLevels.Pack, Plans.Golden, LotSim.FirstSlots(1), NoveltyWindow.Empty.With(LotShape.Of(zero.Level)));
+            SimBuild moved = LotSim.Build(CampaignLevels.Pack, Plans.Golden, LotSim.FirstSlots(2), LotPackSequenceTests.FullWindowStartingWith(one));
 
             Assert.NotEqual(LotText.Fingerprint(zero.Level), FingerprintOf(gated.Builds[0]));
             Assert.Equal(LotText.Fingerprint(one.Level), FingerprintOf(moved.Builds[1]));
@@ -310,8 +311,8 @@ namespace PuzzleCore.Tests.Gen
             ArgumentOutOfRangeException negative = Assert.Throws<ArgumentOutOfRangeException>(() => LotSim.FirstSlots(-1));
             Assert.Equal("count", negative.ParamName);
             Assert.StartsWith("A slot count is never negative.", negative.Message, StringComparison.Ordinal);
-            Assert.Equal("pack", Assert.Throws<ArgumentException>(() => LotSim.Build(longPack, LotSim.FirstSlots(1))).ParamName);
-            Assert.Empty(LotSim.Run(CampaignLevels.Pack, LotSim.FirstSlots(0), Settings(1, withFailCauses: false)).Slots);
+            Assert.Equal("pack", Assert.Throws<ArgumentException>(() => LotSim.Build(longPack, Plans.Golden, LotSim.FirstSlots(1))).ParamName);
+            Assert.Empty(LotSim.Run(CampaignLevels.Pack, Plans.Golden, LotSim.FirstSlots(0), Settings(1, withFailCauses: false)).Slots);
             Assert.Equal(Enumerable.Range(0, 3).Select(slot => new LevelIndex(slot)), LotSim.FirstSlots(3));
         }
 
@@ -322,7 +323,7 @@ namespace PuzzleCore.Tests.Gen
             SimSettings starved = Settings(2, withFailCauses: false) with { NearMissBudget = new NodeBudget(1) };
 
             InvalidOperationException fault = Assert.Throws<InvalidOperationException>(
-                () => LotSim.Run(CampaignLevels.Pack, new[] { new LevelIndex(0) }, starved));
+                () => LotSim.Run(CampaignLevels.Pack, Plans.Golden, new[] { new LevelIndex(0) }, starved));
 
             Assert.Equal(20_000_000, LotSim.NearMissBudget.Nodes);
             Assert.Equal(LotSim.NearMissBudget, Settings(1, withFailCauses: false).NearMissBudget);
@@ -337,8 +338,8 @@ namespace PuzzleCore.Tests.Gen
             SimSettings Starved(int workers) => Settings(workers, withFailCauses: false) with { NearMissBudget = new NodeBudget(1) };
             LevelIndex[] slots = { new(24), new(0) };
 
-            string alone = Assert.Throws<InvalidOperationException>(() => LotSim.Run(CampaignLevels.Pack, slots, Starved(1))).Message;
-            string many = Assert.Throws<InvalidOperationException>(() => LotSim.Run(CampaignLevels.Pack, slots, Starved(8))).Message;
+            string alone = Assert.Throws<InvalidOperationException>(() => LotSim.Run(CampaignLevels.Pack, Plans.Golden, slots, Starved(1))).Message;
+            string many = Assert.Throws<InvalidOperationException>(() => LotSim.Run(CampaignLevels.Pack, Plans.Golden, slots, Starved(8))).Message;
 
             Assert.Equal(alone, many);
             Assert.StartsWith("Slot 24, Greedy, run ", alone, StringComparison.Ordinal);

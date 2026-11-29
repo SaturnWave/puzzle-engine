@@ -43,11 +43,14 @@ namespace PuzzleCore.Gen
         /// </summary>
         public const int MaxSlotsPerLevel = 2;
 
-        /// <summary>The pack's slots in order from slot 0, each built as it is read (<see cref="LotPackSequence"/>).</summary>
-        public static IEnumerable<PackSlot> Slots(PackId pack)
+        /// <summary>
+        /// The pack's slots under the plan in order from slot 0, each built as it is read, with the novelty gate and the
+        /// plan's bot gates (<see cref="LotPackSequence"/>, <see cref="LotGateBots"/>; P10), up to the plan's last slot.
+        /// </summary>
+        public static IEnumerable<PackSlot> Slots(PackId pack, LotContentPlan plan)
         {
-            var sequence = new LotPackSequence(pack);
-            while (true)
+            var sequence = new LotPackSequence(pack, plan, NoveltyWindow.Empty, LotGateBots.Instance);
+            for (int slot = 0; plan.Holds(new LevelIndex(slot)); slot++)
             {
                 yield return sequence.BuildNext();
             }
@@ -77,8 +80,8 @@ namespace PuzzleCore.Gen
             return ReadOnlyArray.CopyOf(taken);
         }
 
-        /// <summary>The pack's slots up to its <paramref name="levels"/>th level (<see cref="UntilBuilt"/>).</summary>
-        public static ReadOnlyArray<PackSlot> Build(PackId pack, int levels) => UntilBuilt(Slots(pack), levels);
+        /// <summary>The pack's slots under the plan up to its <paramref name="levels"/>th level (<see cref="UntilBuilt"/>), or to the plan's end.</summary>
+        public static ReadOnlyArray<PackSlot> Build(PackId pack, LotContentPlan plan, int levels) => UntilBuilt(Slots(pack, plan), levels);
 
         /// <summary>
         /// Checks every built level: its text loads back to the same text, a covered level's clues fix exactly one answer and

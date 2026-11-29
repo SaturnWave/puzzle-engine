@@ -3,6 +3,7 @@ using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using static PuzzleCore.Tests.Jam.Boards;
 
 namespace PuzzleCore.Tests.Gen
@@ -29,7 +30,7 @@ namespace PuzzleCore.Tests.Gen
             LotLevel plain = Load(SixBluesInAChain() with { Height = 6 });
             LotLevel covered = Load(SixBySix());
             var deduction = new DeductionGrade.Graded(DeductionRung.D2, new StepCount(3));
-            return new(TestPack, new[]
+            return new(TestPack, Plans.Golden.GeneratorVersion, new[]
             {
                 new GradedLot(
                     Id: IdOf(3),

@@ -11,6 +11,7 @@ using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
 using PuzzleCore.Tests.Jam;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -28,16 +29,22 @@ namespace PuzzleCore.Tests.Gen
         {
             var covered = new HashSet<string>(StringComparer.Ordinal);
             var plain = new HashSet<string>(StringComparer.Ordinal);
-            for (int index = 0; index < 72; index++)
+            for (int index = 0; index < 2 * LotBenchPlan.CycleSlots; index++)
             {
                 var slot = new LevelIndex(index);
                 LotPlan plan = LotBenchPlan.For(slot);
                 Option<CoverPlan> covers = LotBenchPlan.CoversFor(slot);
 
-                Assert.Equal((8, 8, 8, 0, 3), (plan.Width, plan.Height, plan.Sets, plan.MinSlack, plan.MaxSlack));
+                Assert.Equal((8, 8, 8, 0), (plan.Width, plan.Height, plan.Sets, plan.MinSlack));
+                Assert.Equal(index % 2 == 1, covers.HasValue);
+                if (index % LotBenchPlan.CycleSlots >= LotBenchPlan.CoreSlots)
+                {
+                    continue;
+                }
+
+                Assert.Equal((3, 250, 3, 450), (plan.MaxSlack, plan.VanShare.Value, plan.Pillars, plan.MinBlocked.Value));
                 Assert.InRange(plan.Bays, 5, 7);
                 Assert.InRange(plan.Colours, 5, 6);
-                Assert.Equal(index % 2 == 1, covers.HasValue);
                 string shape = plan.Bays.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + plan.Colours.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (covers.TryGet(out CoverPlan? cover))
                 {
@@ -52,8 +59,38 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal(3 * 2 * 3, covered.Count);
             Assert.Equal(3 * 2, plain.Count);
-            Assert.Equal(covered.Count + plain.Count, LotBenchPlan.Shapes.Count);
-            Assert.Equal(LotBenchPlan.Shapes.Count, LotBenchPlan.Shapes.Distinct().Count());
+        }
+
+        [Fact]
+        public void After_its_core_the_bench_plan_takes_each_setting_the_campaign_has_outside_it_plain_and_at_every_rung()
+        {
+            // P10's gate: 4 bays, and the colours, van shares, pillars and interlock gates of the campaign's 5x5, 6x6 and 7x7
+            // boards, each value at the caps (CampaignPlanTests checks that every value the campaign takes is one of these
+            // or the core's; the campaign's own combinations and tag families are measured by the gate run on its levels).
+            var outside = new[]
+            {
+                (Bays: 4, Colours: 5, MaxSlack: 1, Vans: 250, Pillars: 3, Interlock: 450),
+                (Bays: 5, Colours: 3, MaxSlack: 2, Vans: 0, Pillars: 0, Interlock: 300),
+                (Bays: 5, Colours: 3, MaxSlack: 2, Vans: 150, Pillars: 1, Interlock: 400),
+                (Bays: 5, Colours: 4, MaxSlack: 2, Vans: 200, Pillars: 2, Interlock: 500),
+            };
+            Assert.Equal(LotBenchPlan.CoreSlots + (outside.Length * 6), LotBenchPlan.CycleSlots);
+
+            for (int setting = 0; setting < outside.Length; setting++)
+            {
+                var shapes = Enumerable.Range(LotBenchPlan.CoreSlots + (setting * 6), 6)
+                    .Select(index => LotBenchPlan.ShapeOf(new LevelIndex(index + LotBenchPlan.CycleSlots)))
+                    .ToArray();
+
+                Assert.All(shapes, shape => Assert.Equal(
+                    outside[setting],
+                    (shape.Plan.Bays, shape.Plan.Colours, shape.Plan.MaxSlack, shape.Plan.VanShare.Value, shape.Plan.Pillars, shape.Plan.MinBlocked.Value)));
+                Assert.Equal(
+                    new[] { Option.None<DeductionRung>(), Option.Some(DeductionRung.D1), Option.None<DeductionRung>(), Option.Some(DeductionRung.D2), Option.None<DeductionRung>(), Option.Some(DeductionRung.D3) },
+                    shapes.Select(shape => shape.Rung));
+            }
+
+            Assert.Equal((3 * 2 * 4) + (outside.Length * 4), LotBenchPlan.Shapes.Count);
         }
 
         [Fact]
@@ -107,7 +144,7 @@ namespace PuzzleCore.Tests.Gen
             // With the bench's levels, a campaign level with slack 0, whose PeakPar is its own bay count: the last one tried.
             PackId campaign = PackId.Parse("campaign-jam").Or(default);
             BenchLevel noSlack = Enumerable.Range(30, 70)
-                .Select(slot => (Slot: new LevelIndex(slot), Result: LotPackBuilder.Build(campaign, new LevelIndex(slot))))
+                .Select(slot => (Slot: new LevelIndex(slot), Result: LotPackBuilder.Build(campaign, new LevelIndex(slot), Plans.Golden)))
                 .Where(built => built.Result is BuildResult.Built { Level.Slack: 0 })
                 .Select(built => new BenchLevel(built.Slot, LevelId.For(campaign, built.Slot).Or(default), ((BuildResult.Built)built.Result).Level))
                 .First();
@@ -251,7 +288,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void The_builders_budget_counts_take_the_tries_that_reached_peak_par_and_the_coverers_checks()
         {
-            BuiltLevel level = Assert.IsType<BuildResult.Built>(LotGateRun.Build(PackId.Parse("campaign-jam").Or(default), 1)[0].Result).Level;
+            BuiltLevel level = Assert.IsType<BuildResult.Built>(LotGateRun.Build(PackId.Parse("campaign-jam").Or(default), Plans.Golden, 1)[0].Result).Level;
             BuildResult[] results =
             {
                 new BuildResult.Rejected(BuildFailure.PlainRejected)

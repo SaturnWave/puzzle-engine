@@ -33,9 +33,9 @@ namespace PuzzleCore.Tests.Gen
             CliResult negativeCount = CliProcess.Run("bench", "4", "-1");
 
             Assert.Equal(2, missingCount.ExitCode);
-            Assert.Contains("PuzzleCore.Cli bench <benchCount> <gateLevels> [outDir]", missingCount.Output, StringComparison.Ordinal);
-            Assert.Equal((2, "usage: bench <benchCount> <gateLevels> [outDir]\n"), (badCount.ExitCode, badCount.Output));
-            Assert.Equal((2, "usage: bench <benchCount> <gateLevels> [outDir]\n"), (negativeCount.ExitCode, negativeCount.Output));
+            Assert.Contains("PuzzleCore.Cli bench <benchCount> <gateLevels> [outDir] [--plan <plan.json>]", missingCount.Output, StringComparison.Ordinal);
+            Assert.Equal((2, "usage: bench <benchCount> <gateLevels> [outDir] [--plan <plan.json>]\n"), (badCount.ExitCode, badCount.Output));
+            Assert.Equal((2, "usage: bench <benchCount> <gateLevels> [outDir] [--plan <plan.json>]\n"), (negativeCount.ExitCode, negativeCount.Output));
         }
 
         [Fact]

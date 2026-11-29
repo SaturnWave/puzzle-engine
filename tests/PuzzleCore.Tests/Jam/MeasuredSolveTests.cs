@@ -5,6 +5,7 @@ using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Jam
@@ -123,7 +124,7 @@ namespace PuzzleCore.Tests.Jam
             int searched = 0;
             foreach (int slot in new[] { 64, 69, 74, 79 })
             {
-                var built = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack, new LevelIndex(slot)));
+                var built = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack, new LevelIndex(slot), Plans.Golden));
                 var clues = new LotClues(built.Level.Level);
                 Measured<DeductionGrade> measured = clues.GradeMeasured(Ample);
 
@@ -161,7 +162,7 @@ namespace PuzzleCore.Tests.Jam
             for (int index = 0; index < slots; index++)
             {
                 var slot = new LevelIndex(index);
-                if (LotGenerator.Generate(pack, slot, LotContentPlan.For(slot)) is GenerateResult.Generated generated)
+                if (LotGenerator.Generate(pack, slot, Plans.Golden.For(slot).Plain) is GenerateResult.Generated generated)
                 {
                     yield return generated.Lot.Level;
                 }

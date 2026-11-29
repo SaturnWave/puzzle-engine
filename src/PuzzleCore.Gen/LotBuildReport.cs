@@ -9,8 +9,9 @@ namespace PuzzleCore.Gen
 {
     /// <summary>
     /// A pack's build report, {packId}.build.csv (Q29): a header line, then one line per slot the pack leaves out, in slot
-    /// order: the id it would have had, its slot, the builder's reason and, for a plain reject, the generator's failure of
-    /// each try in try order, joined by ';'. Lines end with '\n'. A pack with no rejected slot has only the header.
+    /// order: the id it would have had, its slot, the builder's reason and, for a plain or a gates reject, the failure of
+    /// each try in try order (the bot gates' refusals among them, P10), joined by ';'. Lines end with '\n'. A pack with no
+    /// rejected slot has only the header.
     /// </summary>
     public static class LotBuildReport
     {
@@ -36,6 +37,7 @@ namespace PuzzleCore.Gen
         {
             BuildFailure.PlainRejected => "PlainRejected",
             BuildFailure.CoverRejected => "CoverRejected",
+            BuildFailure.GatesRejected => "GatesRejected",
             _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown build failure."),
         };
 
@@ -49,6 +51,10 @@ namespace PuzzleCore.Gen
             TryFailure.SlackOutOfBand => "SlackOutOfBand",
             TryFailure.WitnessUnsolvable => "WitnessUnsolvable",
             TryFailure.NotNovel => "NotNovel",
+            TryFailure.GreedyAboveCap => "GreedyAboveCap",
+            TryFailure.Planner1BelowFloor => "Planner1BelowFloor",
+            TryFailure.Planner3BelowBand => "Planner3BelowBand",
+            TryFailure.Planner3AboveBand => "Planner3AboveBand",
             _ => throw new ArgumentOutOfRangeException(nameof(failure), failure, "Unknown try failure."),
         };
     }

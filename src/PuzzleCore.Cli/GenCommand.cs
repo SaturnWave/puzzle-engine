@@ -11,19 +11,21 @@ using PuzzleCore.Search;
 namespace PuzzleCore.Cli
 {
     /// <summary>
-    /// "gen &lt;packId&gt; &lt;count&gt; [outDir]": the pack writer (<see cref="LotPackWriter"/>) over slots 0..count-1, one
-    /// line per slot: size, vehicles, bays, PeakPar, slack, the random-play fail rate (DeadEnd), GreedyWinPerMille (the
-    /// Greedy bot's wins over its 200 sim runs, Q80) and, on covered levels, covers, tags and the deduction grade. With
-    /// outDir it writes &lt;levelId&gt;.pc-lot for each level, then the pack, the presentation file, the grading report and
-    /// the build report (<see cref="LotPackFiles"/>). Exit code 1 if any slot was rejected.
+    /// "gen &lt;packId&gt; &lt;count&gt; [outDir] [--plan &lt;plan.json&gt;]": the pack writer (<see cref="LotPackWriter"/>) over
+    /// slots 0..count-1 of the content plan (the golden plan without the option, <see cref="PlanOption"/>), one line per
+    /// slot: size, vehicles, bays, PeakPar, slack, the random-play fail rate (DeadEnd), GreedyWinPerMille (the Greedy bot's
+    /// wins over its 200 sim runs, Q80) and, on covered levels, covers, tags and the deduction grade. With outDir it writes
+    /// &lt;levelId&gt;.pc-lot for each level, then the pack, the presentation file, the grading report and the build report
+    /// (<see cref="LotPackFiles"/>). Exit code 1 if any slot was rejected or a bot run of the gates broke the engine's rules
+    /// (an engine fault, named on its own line), 2 on bad arguments or a count past the plan's end.
     /// </summary>
     internal static class GenCommand
     {
-        public static int Run(string packText, string countText, string? outDirectory, TextWriter output)
+        public static int Run(string packText, string countText, string? outDirectory, LotContentPlan plan, TextWriter output)
         {
             if (!PackId.Parse(packText).TryGet(out PackId pack) || !int.TryParse(countText, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
             {
-                output.Write("usage: gen <packId> <count> [outDir]\n");
+                output.Write("usage: gen <packId> <count> [outDir] [--plan <plan.json>]\n");
                 return 2;
             }
 
@@ -33,8 +35,24 @@ namespace PuzzleCore.Cli
                 return 2;
             }
 
+            if (PlanOption.EndsBefore(plan, count, output))
+            {
+                return 2;
+            }
+
             Stopwatch clock = Stopwatch.StartNew();
-            GradedLotPack built = LotPackWriter.Build(pack, count, (slot, result) => output.Write(Line(pack, slot, result)));
+            GradedLotPack built;
+            try
+            {
+                built = LotPackWriter.Build(pack, plan, count, (slot, result) => output.Write(Line(pack, slot, result)));
+            }
+            catch (InvalidOperationException fault)
+            {
+                // The bot gates play the bots while the pack is built (P10); a run that breaks the engine's rules says where.
+                output.Write("engine fault: " + fault.Message + "\n");
+                return 1;
+            }
+
             if (outDirectory is not null)
             {
                 LotPackFiles.Write(built, outDirectory);

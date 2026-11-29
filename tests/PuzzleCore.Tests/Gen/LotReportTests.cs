@@ -7,6 +7,7 @@ using PuzzleCore.Jam;
 using PuzzleCore.Packs;
 using PuzzleCore.Records;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using Xunit;
 using static PuzzleCore.Tests.Jam.Boards;
 
@@ -24,7 +25,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void The_grading_report_of_a_pack_with_no_levels_is_its_header()
         {
-            Assert.Equal(LotGradingCsv.Header + "\n", LotGradingCsv.Write(new GradedLotPack(HandMadeGrades.TestPack, Array.Empty<GradedLot>())));
+            Assert.Equal(LotGradingCsv.Header + "\n", LotGradingCsv.Write(new GradedLotPack(HandMadeGrades.TestPack, Plans.Golden.GeneratorVersion, Array.Empty<GradedLot>())));
         }
 
         [Fact]
@@ -44,7 +45,7 @@ namespace PuzzleCore.Tests.Gen
         {
             GradedLot[] levels = HandMadeGrades.Graded().Levels.ToArray();
 
-            Assert.Throws<ArgumentException>(() => new GradedLotPack(HandMadeGrades.TestPack, levels.Reverse()));
+            Assert.Throws<ArgumentException>(() => new GradedLotPack(HandMadeGrades.TestPack, Plans.Golden.GeneratorVersion, levels.Reverse()));
         }
 
         /// <summary>Gen writes each level's text beside the presentation file, so the fingerprint there must be that text's.</summary>
@@ -54,7 +55,7 @@ namespace PuzzleCore.Tests.Gen
             GradedLot[] levels = HandMadeGrades.Graded().Levels.ToArray();
             levels[1] = levels[1] with { Fingerprint = levels[0].Fingerprint };
 
-            Assert.Throws<ArgumentException>(() => new GradedLotPack(HandMadeGrades.TestPack, levels));
+            Assert.Throws<ArgumentException>(() => new GradedLotPack(HandMadeGrades.TestPack, Plans.Golden.GeneratorVersion, levels));
         }
 
         /// <summary>A Jam grade always has a peak par, so the report never has an empty peak_par.</summary>
@@ -65,7 +66,7 @@ namespace PuzzleCore.Tests.Gen
             LevelGrade grade = levels[0].Grade;
             levels[0] = levels[0] with { Grade = new LevelGrade(grade.Plan with { PeakPar = Option.None<CapacityCount>() }, grade.Deduction, grade.Kind) };
 
-            Assert.Throws<ArgumentException>(() => new GradedLotPack(HandMadeGrades.TestPack, levels));
+            Assert.Throws<ArgumentException>(() => new GradedLotPack(HandMadeGrades.TestPack, Plans.Golden.GeneratorVersion, levels));
         }
 
         /// <summary>The level text has letters for colours 1-6 only, so a level in colour 15 has no text and no fingerprint.</summary>
@@ -76,7 +77,7 @@ namespace PuzzleCore.Tests.Gen
             LotLevel colourFifteen = Load(Repainted(SixBluesInAChain() with { Height = 6 }, from: Blue, to: new ColourId(ColourId.MaxValue)));
             levels[0] = levels[0] with { Built = levels[0].Built with { Level = colourFifteen } };
 
-            ArgumentException refusal = Assert.Throws<ArgumentException>(() => new GradedLotPack(HandMadeGrades.TestPack, levels));
+            ArgumentException refusal = Assert.Throws<ArgumentException>(() => new GradedLotPack(HandMadeGrades.TestPack, Plans.Golden.GeneratorVersion, levels));
 
             Assert.Equal("levels", refusal.ParamName);
             Assert.IsType<ArgumentOutOfRangeException>(refusal.InnerException);

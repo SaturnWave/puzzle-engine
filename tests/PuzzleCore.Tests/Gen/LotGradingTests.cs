@@ -3,6 +3,7 @@ using PuzzleCore.Gen;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -18,9 +19,9 @@ namespace PuzzleCore.Tests.Gen
         public void A_built_slot_is_graded_with_its_id_fingerprint_grades_and_features(int slotNumber, string id)
         {
             var slot = new LevelIndex(slotNumber);
-            BuiltLevel built = ((BuildResult.Built)LotPackBuilder.Build(Pack, slot)).Level;
+            BuiltLevel built = ((BuildResult.Built)LotPackBuilder.Build(Pack, slot, Plans.Golden)).Level;
 
-            GradedLot graded = Assert.IsType<LotGradeResult.Graded>(LotGrading.Grade(Pack, slot)).Lot;
+            GradedLot graded = Assert.IsType<LotGradeResult.Graded>(LotGrading.Grade(Pack, Plans.Golden, slot)).Lot;
 
             Assert.Equal(LevelId.Parse(id), Option.Some(graded.Id));
             Assert.Equal(slot, graded.Slot);
@@ -43,7 +44,7 @@ namespace PuzzleCore.Tests.Gen
         {
             PackId pack = PackId.Parse(packText).Or(default);
 
-            Assert.Equal(new LotGradeResult.Rejected(reason), LotGrading.Grade(pack, new LevelIndex(slot)));
+            Assert.Equal(new LotGradeResult.Rejected(reason), LotGrading.Grade(pack, Plans.Golden, new LevelIndex(slot)));
         }
 
         [Fact]
@@ -51,7 +52,7 @@ namespace PuzzleCore.Tests.Gen
         {
             PackId pack = PackId.Parse(new string('a', 60)).Or(default);
 
-            Assert.Throws<ArgumentException>(() => LotGrading.Grade(pack, new LevelIndex(0)));
+            Assert.Throws<ArgumentException>(() => LotGrading.Grade(pack, Plans.Golden, new LevelIndex(0)));
         }
 
         /// <summary>A 59-character pack id leaves room for "-0000" to "-9999", and no more.</summary>

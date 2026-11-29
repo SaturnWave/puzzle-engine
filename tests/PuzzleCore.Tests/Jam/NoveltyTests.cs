@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
+using PuzzleCore.Tests.Support;
 using Xunit;
 using static PuzzleCore.Tests.Jam.Boards;
 
@@ -147,9 +148,9 @@ namespace PuzzleCore.Tests.Jam
         }
 
         private static GenerateResult.Generated Alone(int slot) => Assert.IsType<GenerateResult.Generated>(
-            LotGenerator.Generate(Pack, new LevelIndex(slot), LotContentPlan.For(new LevelIndex(slot))));
+            LotGenerator.Generate(Pack, new LevelIndex(slot), Plans.Golden.For(new LevelIndex(slot)).Plain));
 
         private static GenerateResult Generate(int slot, NoveltyWindow recent) =>
-            LotGenerator.Generate(Pack, new LevelIndex(slot), LotContentPlan.For(new LevelIndex(slot)), recent);
+            LotGenerator.Generate(Pack, new LevelIndex(slot), Plans.Golden.For(new LevelIndex(slot)).Plain, recent);
     }
 }
