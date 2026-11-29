@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -80,7 +81,7 @@ namespace PuzzleCore.Tests.Validation
         }
 
         [Fact]
-        public void A_record_of_a_built_slot_is_found()
+        public void A_record_of_a_campaign_pack_level_is_found()
         {
             // campaign-jam slot 24 is covered (D1); its par path wins.
             BuiltLevel built = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(24))).Level;
@@ -92,6 +93,19 @@ namespace PuzzleCore.Tests.Validation
 
             Assert.True(built.Level.IsCoveredLevel);
             Assert.Equal((0, record + ": Valid, won, moves " + built.ParPath.Count + "\nvalid 1/1\n"), (result.ExitCode, result.Output));
+        }
+
+        [Fact]
+        public void A_level_outside_the_embedded_packs_is_unknown_even_though_it_could_be_built()
+        {
+            // Slot 100 is past the campaign pack's 100 slots, and golden-gen is no embedded pack.
+            PackId goldenGen = PackId.Parse("golden-gen").Or(default);
+            string past = Saved("past", RecordOfBuiltSlot(CampaignJam, 100));
+            string otherPack = Saved("other-pack", RecordOfBuiltSlot(goldenGen, 0));
+
+            CliResult result = CliProcess.Run("validate", past, otherPack);
+
+            Assert.Equal((1, past + ": UnknownLevel\n" + otherPack + ": UnknownLevel\nvalid 0/2\n"), (result.ExitCode, result.Output));
         }
 
         [Fact]
@@ -194,6 +208,13 @@ namespace PuzzleCore.Tests.Validation
             return new[] { Move(0), Move(3), Move(1), Move(8), TakeSpare() }
                 .Concat(solved.Path.Select(exit => Move(exit.Piece.Value)))
                 .ToArray();
+        }
+
+        /// <summary>A record with no actions of a slot the builder can build.</summary>
+        private static string RecordOfBuiltSlot(PackId pack, int slot)
+        {
+            LotLevel level = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack, new LevelIndex(slot))).Level.Level;
+            return Write(pack, pack.Value + "-" + slot.ToString("0000", CultureInfo.InvariantCulture), level, PlayMode.Campaign);
         }
 
         /// <summary>A record of the golden 6×6 board with these actions, saved in the test's folder; returns its path.</summary>

@@ -12,7 +12,8 @@
     <ProjectReference Include="..\PuzzleCore.Gen\PuzzleCore.Gen.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- validate knows the golden 6×6 board by the ids its golden records name. -->
+    <!-- validate knows the golden 6×6 board by the ids its golden records name, and the campaign pack (P7). -->
     <EmbeddedResource Include="..\..\packs\jam\golden\six-by-six.pc-lot" LogicalName="PuzzleCore.Cli.golden.six-by-six.pc-lot" />
+    <EmbeddedResource Include="..\..\packs\jam\campaign-jam.pack.json" LogicalName="PuzzleCore.Cli.packs.campaign-jam.pack.json" />
   </ItemGroup>
 </Project>

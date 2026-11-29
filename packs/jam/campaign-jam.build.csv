@@ -1,0 +1,3 @@
+level_id,slot,reason,generator_tries
+campaign-jam-0062,62,PlainRejected,TooFewBlocked;NoPlacement;TooFewBlocked;TooFewBlocked;TooFewBlocked;TooFewBlocked;NoPlacement;NoPlacement;TooFewBlocked;NoPlacement;TooFewBlocked;TooFewBlocked;TooFewBlocked;TooFewBlocked;TooFewBlocked;NoPlacement;SlackOutOfBand;SlackOutOfBand;TooFewBlocked;NoPlacement
+campaign-jam-0092,92,PlainRejected,TooFewBlocked;NoPlacement;TooFewBlocked;TooFewBlocked;TooFewBlocked;TooFewBlocked;SlackOutOfBand;NoPlacement;SlackOutOfBand;NoPlacement;TooFewBlocked;TooFewBlocked;TooFewBlocked;NoPlacement;TooFewBlocked;TooFewBlocked;SlackOutOfBand;NoPlacement;TooFewBlocked;TooFewBlocked

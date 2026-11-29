@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using PuzzleCore.Jam;
+using PuzzleCore.Packs;
 using PuzzleCore.Play;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
@@ -15,13 +16,15 @@ namespace PuzzleCore.Cli
     /// <summary>
     /// "validate &lt;record.json&gt;..." (TC13): judges each Covered Lot record as the server will (<see cref="LotReplayValidator"/>),
     /// then says how a valid one ended and, for an end without a win, whether its final position could still be won. Records
-    /// of a retry or a quit end in play, so they are replayed like any other. Levels: the golden 6×6 board and, for
-    /// "{packId}-{slot:0000}" ids, LotPackBuilder (until P7's packs). Exit code 0 = every record valid, 1 = one refused or
-    /// an engine fault, 2 = bad arguments, a file that cannot be read or a malformed record.
+    /// of a retry or a quit end in play, so they are replayed like any other. Levels: the golden 6×6 board and the
+    /// embedded campaign pack (packs/jam), as the server's packs will be; a record of any other level is UnknownLevel (replay
+    /// takes a level file). Exit code 0 = every record valid, 1 = one refused or an engine fault, 2 = bad arguments, a file
+    /// that cannot be read or a malformed record.
     /// </summary>
     internal static class ValidateCommand
     {
         private const string GoldenBoardResource = "PuzzleCore.Cli.golden.six-by-six.pc-lot";
+        private const string CampaignPackResource = "PuzzleCore.Cli.packs.campaign-jam.pack.json";
 
         /// <summary>The nodes for each final-position solve; an overrun is reported as unknown.</summary>
         private const int SolveNodes = 20_000_000;
@@ -36,7 +39,7 @@ namespace PuzzleCore.Cli
 
         public static int Run(IReadOnlyList<string> recordPaths, TextWriter output)
         {
-            var validator = new LotReplayValidator(new HandMadeLotLevels(GoldenSixBySix()), new LotSlotLevels());
+            var validator = new LotReplayValidator(new HandMadeLotLevels(GoldenSixBySix()), new PackedLotLevels(CampaignPack()));
             Result worst = Result.Valid;
             int valid = 0;
             foreach (string path in recordPaths)
@@ -130,15 +133,33 @@ namespace PuzzleCore.Cli
         /// <summary>The golden 6×6 board, embedded from packs/jam/golden, under the ids its golden records name.</summary>
         private static HandMadeLotLevel GoldenSixBySix()
         {
-            using Stream stream = typeof(ValidateCommand).Assembly.GetManifestResourceStream(GoldenBoardResource)
-                ?? throw new InvalidOperationException("The golden 6x6 board is not embedded in the CLI.");
-            using var reader = new StreamReader(stream);
-            if (!(LotText.Read(reader.ReadToEnd()) is LotTextResult.Read text) || !(LotLoader.Load(text.Definition) is LoadResult.Loaded loaded))
+            if (!(LotText.Read(Embedded(GoldenBoardResource)) is LotTextResult.Read text) || !(LotLoader.Load(text.Definition) is LoadResult.Loaded loaded))
             {
                 throw new InvalidOperationException("The embedded golden 6x6 board does not load.");
             }
 
             return new HandMadeLotLevel(PackId.Parse("golden-jam").Or(default), LevelId.Parse("six-by-six").Or(default), loaded.Level);
+        }
+
+        /// <summary>The campaign pack, embedded from packs/jam.</summary>
+        private static LotPack CampaignPack()
+        {
+            if (!(PackJson.Read(Embedded(CampaignPackResource)) is PackReadResult.Read read)
+                || !(LotPackLoader.Load(read.File) is LotPackLoadResult.Loaded loaded))
+            {
+                throw new InvalidOperationException("The embedded campaign pack does not load.");
+            }
+
+            return loaded.Pack;
+        }
+
+        /// <summary>The text of a file the CLI embeds.</summary>
+        private static string Embedded(string resource)
+        {
+            using Stream stream = typeof(ValidateCommand).Assembly.GetManifestResourceStream(resource)
+                ?? throw new InvalidOperationException(resource + " is not embedded in the CLI.");
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
         }
 
         private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
@@ -40,10 +42,45 @@ namespace PuzzleCore.Validation
     }
 
     /// <summary>
-    /// Every pack's campaign slots, built on demand by <see cref="LotPackBuilder"/>: "{packId}-{slot:0000}" names that
-    /// slot's level, and a slot the builder rejects has none. For tools and tests only, until P7's embedded packs: it
-    /// accepts any pack id a record invents, and building a level runs the generator. Never register it where records
-    /// come from players.
+    /// The levels of the packs a host embeds, by pack id and level id (P7): what the server judges records against. The
+    /// packs are loaded before any record arrives (<see cref="LotPackLoader"/>), so a lookup never builds a level. Only a
+    /// pack's current levels are served; its retired revisions are not yet.
+    /// </summary>
+    public sealed class PackedLotLevels : ILotLevelSource
+    {
+        // Only looked up, never enumerated.
+        private readonly Dictionary<PackId, Dictionary<LevelId, LotLevel>> _packs = new Dictionary<PackId, Dictionary<LevelId, LotLevel>>();
+
+        /// <summary>Refuses two packs of one pack id, so each lookup has one answer.</summary>
+        public PackedLotLevels(params LotPack[] packs)
+        {
+            foreach (LotPack pack in packs)
+            {
+                var levels = new Dictionary<LevelId, LotLevel>();
+                foreach (PackedLot level in pack.Levels)
+                {
+                    levels.Add(level.Level, level.Lot);
+                }
+
+                if (!_packs.TryAdd(pack.Pack, levels))
+                {
+                    throw new ArgumentException("Two packs have the pack id " + pack.Pack.Value + ".", nameof(packs));
+                }
+            }
+        }
+
+        public Option<LotLevel> Find(PackId pack, LevelId level) =>
+            _packs.TryGetValue(pack, out Dictionary<LevelId, LotLevel>? levels) && levels.TryGetValue(level, out LotLevel? found)
+                ? Option.Some(found)
+                : Option.None<LotLevel>();
+    }
+
+    /// <summary>
+    /// Every pack's campaign slots, each built alone on demand by <see cref="LotPackBuilder"/>: "{packId}-{slot:0000}"
+    /// names that slot's level, and a slot the builder rejects has none. A slot built alone differs from the pack's where
+    /// the novelty gate refused a try. For tools and tests only: it accepts any pack id a record invents, and building a
+    /// level runs the generator. Never register it where records come from players: <see cref="PackedLotLevels"/> is the
+    /// server's source.
     /// </summary>
     public sealed class LotSlotLevels : ILotLevelSource
     {
