@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The client rules (P8; TC7, TC15): Interstitials.After and the Remove Ads entitlement, pure functions of integer
+       counts and enums that never read a clock. The shared client package keeps the counters and passes them in.
+       Compiled into the Unity client: netstandard2.1, C# 9, no packages. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <RootNamespace>PuzzleClient</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\IsExternalInit.cs" Link="Shared\IsExternalInit.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PuzzleCore\PuzzleCore.csproj" />
+    <ProjectReference Include="..\PuzzleMeta\PuzzleMeta.csproj" />
+  </ItemGroup>
+</Project>

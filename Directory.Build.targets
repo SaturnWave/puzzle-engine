@@ -12,7 +12,7 @@
   <PropertyGroup>
     <PuzzleIsSourceProject>$([System.String]::Copy('$(MSBuildProjectDirectory)').Replace('\','/').Contains('/src/'))</PuzzleIsSourceProject>
     <PuzzleIsUnityBound>false</PuzzleIsUnityBound>
-    <PuzzleIsUnityBound Condition="'$(MSBuildProjectName)' == 'PuzzleCore' or '$(MSBuildProjectName)' == 'PuzzleCore.Jam' or '$(MSBuildProjectName)' == 'PuzzleCore.Bot' or '$(MSBuildProjectName)' == 'PuzzleCore.Validation' or '$(MSBuildProjectName)' == 'PuzzleMeta'">true</PuzzleIsUnityBound>
+    <PuzzleIsUnityBound Condition="'$(MSBuildProjectName)' == 'PuzzleCore' or '$(MSBuildProjectName)' == 'PuzzleCore.Jam' or '$(MSBuildProjectName)' == 'PuzzleCore.Bot' or '$(MSBuildProjectName)' == 'PuzzleCore.Validation' or '$(MSBuildProjectName)' == 'PuzzleMeta' or '$(MSBuildProjectName)' == 'PuzzleClient'">true</PuzzleIsUnityBound>
     <PuzzleLayeringKnown>false</PuzzleLayeringKnown>
   </PropertyGroup>
 
@@ -21,6 +21,7 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Bot'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam</PuzzleAllowedProjectReferences></PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Validation'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam</PuzzleAllowedProjectReferences></PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleMeta'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences></PuzzleAllowedProjectReferences></PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleClient'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleMeta</PuzzleAllowedProjectReferences></PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Gen'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam;PuzzleCore.Bot</PuzzleAllowedProjectReferences></PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Cli'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam;PuzzleCore.Bot;PuzzleCore.Validation;PuzzleCore.Gen</PuzzleAllowedProjectReferences></PropertyGroup>
 
