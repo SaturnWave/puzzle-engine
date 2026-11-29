@@ -62,6 +62,20 @@ namespace PuzzleCore.Tests.Jam
         }
 
         [Fact]
+        public void The_gate_compares_each_slot_with_the_window_as_the_levels_before_it_leave_it()
+        {
+            // The window is full before slot 0, its oldest shape slot 1's own: slot 0 pushes it out, so slot 1 is built as
+            // it is alone. A gate that kept looking at the starting window would refuse slot 1's try.
+            BuiltLevel one = Alone(1);
+
+            ReadOnlyArray<PackSlot> slots = LotPackSequence.First(CampaignJam, 2, FullWindowStartingWith(one));
+
+            Assert.Equal(
+                LotText.Fingerprint(one.Level),
+                LotText.Fingerprint(Assert.IsType<BuildResult.Built>(slots[1].Result).Level.Level));
+        }
+
+        [Fact]
         public void A_pack_s_first_slots_are_those_slots_built_alone_when_no_shape_repeats()
         {
             // campaign-jam slots 0-29 have no repeat, so the gate refuses no try: the pin of what the gate leaves alone.
@@ -109,6 +123,13 @@ namespace PuzzleCore.Tests.Jam
         {
             Assert.Equal(1, LotPackBuilder.GeneratorVersion.Value);
         }
+
+        /// <summary>Twenty shapes: <paramref name="oldest"/>'s first, then those of campaign-jam slots 2-20.</summary>
+        internal static NoveltyWindow FullWindowStartingWith(BuiltLevel oldest) => Enumerable.Range(2, NoveltyWindow.Size - 1)
+            .Aggregate(NoveltyWindow.Empty.With(LotShape.Of(oldest.Level)), (window, slot) => window.With(LotShape.Of(Alone(slot).Level)));
+
+        internal static BuiltLevel Alone(int slot) =>
+            Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot))).Level;
 
         private static string Summary(int slot, BuildResult result) => slot.ToString(CultureInfo.InvariantCulture) + " " + result switch
         {

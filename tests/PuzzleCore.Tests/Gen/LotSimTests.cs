@@ -12,6 +12,7 @@ using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Tests.Bot;
+using PuzzleCore.Tests.Jam;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -280,6 +281,23 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal(new PerMille(1000), LotSim.GreedyWinPerMille(CampaignLevels.Pack, new LevelIndex(0), built));
         }
+
+        [Fact]
+        public void Sim_builds_a_pack_s_slots_with_the_novelty_gate()
+        {
+            // A window holding slot 0's own shape refuses slot 0's try; one that slot 0 empties of slot 1's shape leaves
+            // slot 1 as it is alone.
+            BuiltLevel zero = LotPackSequenceTests.Alone(0);
+            BuiltLevel one = LotPackSequenceTests.Alone(1);
+
+            SimBuild gated = LotSim.Build(CampaignLevels.Pack, LotSim.FirstSlots(1), NoveltyWindow.Empty.With(LotShape.Of(zero.Level)));
+            SimBuild moved = LotSim.Build(CampaignLevels.Pack, LotSim.FirstSlots(2), LotPackSequenceTests.FullWindowStartingWith(one));
+
+            Assert.NotEqual(LotText.Fingerprint(zero.Level), FingerprintOf(gated.Builds[0]));
+            Assert.Equal(LotText.Fingerprint(one.Level), FingerprintOf(moved.Builds[1]));
+        }
+
+        private static string FingerprintOf(BuildResult build) => LotText.Fingerprint(Assert.IsType<BuildResult.Built>(build).Level.Level);
 
         [Fact]
         public void Sim_needs_a_worker_a_slot_count_of_zero_or_more_and_room_for_the_level_ids()

@@ -159,7 +159,10 @@ namespace PuzzleCore.Gen
         /// The given slots as the pack holds them (<see cref="LotPackSequence"/>, which builds every slot before them too),
         /// kept in the given order. Refuses a pack id that leaves no room for a slot's level id.
         /// </summary>
-        public static SimBuild Build(PackId pack, IReadOnlyList<LevelIndex> slots)
+        public static SimBuild Build(PackId pack, IReadOnlyList<LevelIndex> slots) => Build(pack, slots, NoveltyWindow.Empty);
+
+        /// <summary>As <see cref="Build(PackId, IReadOnlyList{LevelIndex})"/>, after the levels in <paramref name="before"/>, which a pack has none of.</summary>
+        public static SimBuild Build(PackId pack, IReadOnlyList<LevelIndex> slots, NoveltyWindow before)
         {
             var ids = new LevelId[slots.Count];
             for (int index = 0; index < slots.Count; index++)
@@ -169,7 +172,7 @@ namespace PuzzleCore.Gen
                     : throw new ArgumentException("The pack id leaves no room for the level id of slot " + slots[index].ToString() + ".", nameof(pack));
             }
 
-            ReadOnlyArray<PackSlot> sequence = LotPackSequence.First(pack, slots.Count == 0 ? 0 : slots.Max(slot => slot.Value) + 1);
+            ReadOnlyArray<PackSlot> sequence = LotPackSequence.First(pack, slots.Count == 0 ? 0 : slots.Max(slot => slot.Value) + 1, before);
             IEnumerable<BuildResult> builds = slots.Select(slot => sequence[slot.Value].Result);
             return new SimBuild(pack, ReadOnlyArray.CopyOf(slots), ReadOnlyArray.Of(ids), ReadOnlyArray.CopyOf(builds));
         }

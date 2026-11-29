@@ -6,6 +6,7 @@ using PuzzleCore.Jam;
 using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
+using PuzzleCore.Tests.Jam;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -62,6 +63,29 @@ namespace PuzzleCore.Tests.Gen
             Assert.NotEqual(LotShape.Of(alone.Level), LotShape.Of(written.Built.Level));
             Assert.Equal(LotText.Fingerprint(written.Built.Level), written.Fingerprint.Hex);
             Assert.Equal(LotGrades.Of(written.Built, Pack, new LevelIndex(0)), written.Grade);
+        }
+
+        [Fact]
+        public void The_writer_s_gate_sees_the_levels_it_built_before()
+        {
+            // As LotPackSequenceTests: slot 0 pushes slot 1's own shape out of a full window, so slot 1 is built as alone.
+            PackId campaign = PackId.Parse("campaign-jam").Or(default);
+            BuiltLevel one = LotPackSequenceTests.Alone(1);
+
+            GradedLotPack built = LotPackWriter.Build(campaign, 2, LotPackSequenceTests.FullWindowStartingWith(one));
+
+            Assert.Equal(LotText.Fingerprint(one.Level), built.Levels[1].Fingerprint.Hex);
+        }
+
+        [Fact]
+        public void A_slot_the_coverer_rejects_is_left_out_and_listed_too()
+        {
+            // cover-hunt-111160's slot 44 is a covered slot whose coverer gives up (LotGradingTests).
+            GradedLotPack built = LotPackWriter.Build(PackId.Parse("cover-hunt-111160").Or(default), 45);
+
+            Assert.Contains(built.Rejected, rejected => rejected.Slot.Value == 44 && rejected.Rejection.Reason == BuildFailure.CoverRejected);
+            Assert.DoesNotContain(built.Levels, lot => lot.Slot.Value == 44);
+            Assert.Contains("\ncover-hunt-111160-0044,44,CoverRejected,\n", LotBuildReport.Write(built), StringComparison.Ordinal);
         }
 
         [Fact]

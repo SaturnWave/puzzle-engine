@@ -48,14 +48,17 @@ namespace PuzzleCore.Jam
         }
 
         /// <summary>Slots 0 to <paramref name="count"/> - 1 of the pack.</summary>
-        public static ReadOnlyArray<PackSlot> First(PackId pack, int count)
+        public static ReadOnlyArray<PackSlot> First(PackId pack, int count) => First(pack, count, NoveltyWindow.Empty);
+
+        /// <summary>Slots 0 to <paramref name="count"/> - 1 after the levels in <paramref name="before"/>, which a pack has none of.</summary>
+        public static ReadOnlyArray<PackSlot> First(PackId pack, int count, NoveltyWindow before)
         {
             if (count < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(count), count, "A slot count is never negative.");
             }
 
-            var sequence = new LotPackSequence(pack);
+            var sequence = new LotPackSequence(pack, before);
             var slots = new PackSlot[count];
             for (int index = 0; index < count; index++)
             {

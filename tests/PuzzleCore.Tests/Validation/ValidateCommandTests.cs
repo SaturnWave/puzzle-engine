@@ -3,7 +3,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using PuzzleCore.Gen;
 using PuzzleCore.Jam;
+using PuzzleCore.Packs;
 using PuzzleCore.Play;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
@@ -33,7 +35,82 @@ namespace PuzzleCore.Tests.Validation
             CliResult result = CliProcess.Run("validate");
 
             Assert.Equal(2, result.ExitCode);
-            Assert.Contains("PuzzleCore.Cli validate <record.json>...", result.Output, StringComparison.Ordinal);
+            Assert.Contains("PuzzleCore.Cli validate [--pack <pack.json>]... <record.json>...", result.Output, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void A_record_of_a_given_pack_s_level_is_found()
+        {
+            PackId goldenGen = PackId.Parse("golden-gen").Or(default);
+            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(goldenGen, 1));
+            string record = Saved("golden-gen-0", RecordOfBuiltSlot(goldenGen, 0));
+
+            CliResult result = CliProcess.Run("validate", "--pack", pack, record);
+
+            Assert.Equal((0, record + ": Valid, still in play (retry or quit), moves 0, final position winnable\nvalid 1/1\n"), (result.ExitCode, result.Output));
+        }
+
+        [Fact]
+        public void A_given_pack_comes_before_the_embedded_one_of_its_id()
+        {
+            // A campaign-jam pack whose slot 0 is another level than the embedded pack's: its first try was refused.
+            BuiltLevel embedded = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(0))).Level;
+            GradedLotPack other = LotPackWriter.Build(CampaignJam, 1, NoveltyWindow.Empty.With(LotShape.Of(embedded.Level)));
+            string pack = SavedPack("other-campaign.pack.json", other);
+            string record = Saved("other-slot-0", Write(CampaignJam, "campaign-jam-0000", other.Levels[0].Built.Level, PlayMode.Campaign));
+
+            CliResult given = CliProcess.Run("validate", "--pack", pack, record);
+            CliResult alone = CliProcess.Run("validate", record);
+
+            Assert.Equal(0, given.ExitCode);
+            Assert.Equal((1, record + ": UnknownLevel\nvalid 0/1\n"), (alone.ExitCode, alone.Output));
+        }
+
+        [Theory]
+        [InlineData("missing", null, "cannot read: ")]
+        [InlineData("empty-object", "{}", "not a pack: $.format")]
+        [InlineData("later-format", "{\"format\":\"pc-pack\",\"formatVersion\":2}", "unsupported pack format version")]
+        [InlineData(
+            "sort-pack",
+            "{\"format\":\"pc-pack\",\"formatVersion\":1,\"game\":\"Sort\",\"packId\":\"x\",\"packVersion\":1,\"rulesVersion\":1,\"generatorVersion\":1,\"levels\":[],\"retired\":[]}",
+            "a pack this engine cannot play: NotAJamPack")]
+        public void A_pack_that_cannot_be_used_exits_2_before_any_record(string name, string? text, string why)
+        {
+            string pack = Path.Combine(_folder, name + ".pack.json");
+            if (text is not null)
+            {
+                File.WriteAllText(pack, text);
+            }
+
+            CliResult result = CliProcess.Run("validate", "--pack", pack, GoldenPath("six-by-six-win.pc-record.json"));
+
+            Assert.Equal(2, result.ExitCode);
+            Assert.StartsWith(pack + ": " + why, result.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("valid ", result.Output, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Two_given_packs_of_one_id_exit_2()
+        {
+            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), 1));
+
+            CliResult result = CliProcess.Run("validate", "--pack", pack, "--pack", pack, GoldenPath("six-by-six-win.pc-record.json"));
+
+            Assert.Equal((2, pack + ": a second pack with the id golden-gen\n"), (result.ExitCode, result.Output));
+        }
+
+        [Theory]
+        [InlineData(false)] // --pack without its file
+        [InlineData(true)] // a pack and no record
+        public void Validate_without_a_record_after_its_packs_prints_its_usage(bool withPack)
+        {
+            string[] arguments = withPack
+                ? new[] { "validate", "--pack", SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), 1)) }
+                : new[] { "validate", "--pack" };
+
+            CliResult result = CliProcess.Run(arguments);
+
+            Assert.Equal((2, "usage: validate [--pack <pack.json>]... <record.json>...\n"), (result.ExitCode, result.Output));
         }
 
         [Fact]
@@ -220,6 +297,14 @@ namespace PuzzleCore.Tests.Validation
         /// <summary>A record of the golden 6×6 board with these actions, saved in the test's folder; returns its path.</summary>
         private string Record(string name, params RecordAction<Exit>[] actions) =>
             Saved(name, Write(PackId.Parse("golden-jam").Or(default), "six-by-six", SixBySixBoard(), PlayMode.Campaign, actions));
+
+        /// <summary>A pack the writer built, saved as gen writes it; returns its path.</summary>
+        private string SavedPack(string file, GradedLotPack pack)
+        {
+            string path = Path.Combine(_folder, file);
+            File.WriteAllText(path, PackJson.Write(LotPackWriter.ContainerOf(pack)));
+            return path;
+        }
 
         private string Saved(string name, string text)
         {

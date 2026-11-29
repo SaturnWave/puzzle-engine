@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Packs;
 using PuzzleCore.Play;
@@ -14,12 +15,13 @@ using PuzzleCore.Validation;
 namespace PuzzleCore.Cli
 {
     /// <summary>
-    /// "validate &lt;record.json&gt;..." (TC13): judges each Covered Lot record as the server will (<see cref="LotReplayValidator"/>),
-    /// then says how a valid one ended and, for an end without a win, whether its final position could still be won. Records
-    /// of a retry or a quit end in play, so they are replayed like any other. Levels: the golden 6×6 board and the
-    /// embedded campaign pack (packs/jam), as the server's packs will be; a record of any other level is UnknownLevel (replay
-    /// takes a level file). Exit code 0 = every record valid, 1 = one refused or an engine fault, 2 = bad arguments, a file
-    /// that cannot be read or a malformed record.
+    /// "validate [--pack &lt;pack.json&gt;]... &lt;record.json&gt;..." (TC13): judges each Covered Lot record as the server will
+    /// (<see cref="LotReplayValidator"/>), then says how a valid one ended and, for an end without a win, whether its final
+    /// position could still be won. Records of a retry or a quit end in play, so they are replayed like any other. Levels:
+    /// the golden 6×6 board, the packs given with --pack (such as one gen wrote) and the embedded campaign pack
+    /// (packs/jam), as the server's packs will be; a given pack comes before the embedded one of its id. A record of any
+    /// other level is UnknownLevel (replay takes a level file). Exit code 0 = every record valid, 1 = one refused or an
+    /// engine fault, 2 = bad arguments, a pack that cannot be used, a file that cannot be read or a malformed record.
     /// </summary>
     internal static class ValidateCommand
     {
@@ -37,9 +39,33 @@ namespace PuzzleCore.Cli
             Unreadable = 2,
         }
 
-        public static int Run(IReadOnlyList<string> recordPaths, TextWriter output)
+        public static int Run(IReadOnlyList<string> arguments, TextWriter output)
         {
-            var validator = new LotReplayValidator(new HandMadeLotLevels(GoldenSixBySix()), new PackedLotLevels(CampaignPack()));
+            var given = new List<LotPack>();
+            int first = 0;
+            while (first < arguments.Count && arguments[first] == "--pack")
+            {
+                if (first + 1 == arguments.Count)
+                {
+                    return Usage(output);
+                }
+
+                if (!ReadPack(arguments[first + 1], given, output).TryGet(out LotPack? pack))
+                {
+                    return (int)Result.Unreadable;
+                }
+
+                given.Add(pack);
+                first += 2;
+            }
+
+            return first == arguments.Count ? Usage(output) : JudgeAll(given, arguments.Skip(first).ToList(), output);
+        }
+
+        private static int JudgeAll(IReadOnlyList<LotPack> given, IReadOnlyList<string> recordPaths, TextWriter output)
+        {
+            var validator = new LotReplayValidator(
+                new HandMadeLotLevels(GoldenSixBySix()), new PackedLotLevels(given.ToArray()), new PackedLotLevels(CampaignPack()));
             Result worst = Result.Valid;
             int valid = 0;
             foreach (string path in recordPaths)
@@ -52,6 +78,61 @@ namespace PuzzleCore.Cli
 
             output.Write("valid " + Number(valid) + "/" + Number(recordPaths.Count) + "\n");
             return (int)worst;
+        }
+
+        private static int Usage(TextWriter output)
+        {
+            output.Write("usage: validate [--pack <pack.json>]... <record.json>...\n");
+            return (int)Result.Unreadable;
+        }
+
+        /// <summary>The pack in a --pack file, or None after saying why validate cannot use it.</summary>
+        private static Option<LotPack> ReadPack(string path, IReadOnlyList<LotPack> given, TextWriter output)
+        {
+            string text;
+            try
+            {
+                text = File.ReadAllText(path);
+            }
+            catch (IOException problem)
+            {
+                return Unusable(path, "cannot read: " + problem.Message, output);
+            }
+            catch (UnauthorizedAccessException problem)
+            {
+                return Unusable(path, "cannot read: " + problem.Message, output);
+            }
+            catch (ArgumentException problem)
+            {
+                return Unusable(path, "cannot read: " + problem.Message, output);
+            }
+
+            return PackJson.Read(text) switch
+            {
+                PackReadResult.Read read => Loaded(path, read.File, given, output),
+                PackReadResult.UnsupportedVersion => Unusable(path, "unsupported pack format version", output),
+                PackReadResult.Invalid invalid => Unusable(path, "not a pack: " + invalid.Problems[0].ToString(), output),
+                _ => throw new InvalidOperationException("Unknown pack read result."),
+            };
+        }
+
+        private static Option<LotPack> Loaded(string path, PackFile file, IReadOnlyList<LotPack> given, TextWriter output) =>
+            LotPackLoader.Load(file) switch
+            {
+                LotPackLoadResult.Loaded loaded when given.All(other => other.Pack != loaded.Pack.Pack) => Option.Some(loaded.Pack),
+                LotPackLoadResult.Loaded loaded => Unusable(path, "a second pack with the id " + loaded.Pack.Pack.Value, output),
+                LotPackLoadResult.Rejected rejected => Unusable(
+                    path,
+                    "a pack this engine cannot play: " + rejected.Problem.ToString()
+                        + (rejected.Level.TryGet(out LevelId level) ? " at " + level.Value : string.Empty),
+                    output),
+                _ => throw new InvalidOperationException("Unknown pack load result."),
+            };
+
+        private static Option<LotPack> Unusable(string path, string why, TextWriter output)
+        {
+            output.Write(path + ": " + why + "\n");
+            return Option.None<LotPack>();
         }
 
         private static Judgement Judge(LotReplayValidator validator, string path)

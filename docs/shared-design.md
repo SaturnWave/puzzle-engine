@@ -290,8 +290,8 @@ public interface IReplayValidator { ReplayVerdict Validate(string recordJson); }
 // the fingerprint (TC13): UnknownLevel for a level no source has, UnsupportedVersion for another pc-record format or a
 // rulesVersion the engine does not implement, Malformed for text that is not a record of its game, or longer than 256 Ki
 // characters (refused unparsed); a Malformed verdict keeps at most 20 problems. Replaying never solves.
-// Until P7's packs, its sources are hand-made levels (the golden 6×6 board) and LotPackBuilder for slot ids, which is for
-// tools and tests only: it accepts any pack and building a level runs the generator.
+// Its sources are hand-made levels (the golden 6×6 board) and, since P7, PackedLotLevels over embedded packs.
+// LotSlotLevels (a slot built on demand) is for tools and tests only: it accepts any pack and building runs the generator.
 // Replay.Run(rules, start, mode, actions) gives ReplayReport(Verdict, Events, Final ExactKey) for golden replays;
 // Replay.Run(attempt, actions) leaves the caller the attempt (the validate command reads its final position).
 public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOutsideFail, RewindOutOfRange,
@@ -356,7 +356,7 @@ public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOu
   - **`generatorVersion`:** version 1 is the generator as it stands at P7, after the ladder switch and with the novelty gate (Covered Lot plan, Appendix C change 3). From version 1 on, any change that alters generated content bumps it, and old versions are not kept runnable (Q29).
   - **Novelty gate** (TC8; Jam's is `LotShape` and `NoveltyWindow`): a try fails when its level has the size, pillars, vehicles and colour pattern (colours relabelled by first appearance) of one of the last 20 levels built in the pack. A pack's slots are therefore built in order (`LotPackSequence`).
   - **Jam's build report** is `{packId}.build.csv`: each left-out slot with the builder's reason and every try's failure. `gen` with an output folder writes it with the pack.
-  - **Validator:** `PackedLotLevels` serves the current levels of the packs a host embeds (loaded by `LotPackLoader`); retired revisions are not served yet. Covered Lot's campaign pack is `packs/jam/campaign-jam.pack.json`, with its presentation file and build report.
+  - **Validator:** `PackedLotLevels` serves the current levels of the packs a host embeds (loaded by `LotPackLoader`); retired revisions are not served yet. Covered Lot's campaign pack is `packs/jam/campaign-jam.pack.json`, with its presentation file and build report. The CLI's `validate` judges against the golden 6×6 board, that pack and any pack files given with `--pack`.
   - Grades go in a separate `{packId}.presentation.json` with each level's grade fields. Players see no tiers or labels until the difficulty pass (TC11).
     - **Format** (`PuzzleCore.Packs`, built in Covered Lot's P4, Q67): `pc-presentation`, `formatVersion` 1, `game`, `packId`, then `levels` in strictly ascending slot order. Each level has its `levelId`, `slot` and `fingerprint`, its `kind`, its `plan` (the five `PlanGrade` fields) and, on Think levels only, its `deduction` (`rung`, `steps`).
     - It is canonical JSON, read as strictly as `pc-record`. An absent value is left out, never written as null: Plan levels have no `deduction`, and a Sort grade has no `peakPar`. The reader and `PresentationFile` refuse a Think level without `deduction`, a Plan level with one, a Jam level without `peakPar` and a Sort level with one (Q70). It has no tier or label fields until the difficulty pass.

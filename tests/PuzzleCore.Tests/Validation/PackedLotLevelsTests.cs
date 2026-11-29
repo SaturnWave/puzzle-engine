@@ -44,6 +44,19 @@ namespace PuzzleCore.Tests.Validation
         }
 
         [Fact]
+        public void The_written_campaign_pack_carries_the_engine_s_versions()
+        {
+            // A generator version bump (which the golden pack pin asks for when content changes) needs packs/jam rebuilt
+            // with "gen campaign-jam 100".
+            PackFile file = Campaign.Value;
+
+            Assert.Equal(
+                (LotPackBuilder.GeneratorVersion, LotText.RulesVersion, PackVersion.First),
+                (file.GeneratorVersion, file.RulesVersion, file.PackVersion));
+            Assert.Empty(file.Retired);
+        }
+
+        [Fact]
         public void A_slot_the_pack_left_out_and_another_pack_s_ids_are_not_found()
         {
             var source = new PackedLotLevels(Loaded.Value);

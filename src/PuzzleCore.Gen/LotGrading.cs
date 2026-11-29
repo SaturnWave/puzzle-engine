@@ -31,12 +31,16 @@ namespace PuzzleCore.Gen
         public sealed record Rejected(BuildFailure Reason) : LotGradeResult;
     }
 
-    /// <summary>Builds and grades campaign slots through <see cref="LotPackBuilder"/>, the path the CLI and the playtest share.</summary>
+    /// <summary>
+    /// Grades campaign slots: a pack's slots as <see cref="LotPackSequence"/> built them, as the pack writer does, or a
+    /// slot built alone.
+    /// </summary>
     public static class LotGrading
     {
         /// <summary>
-        /// Builds the pack's slot and grades it. DeadEnd runs 1,000 playouts, so a level takes about a tenth of a
-        /// second. The pack id must leave room for the slot's level id (<see cref="LevelId.For"/>).
+        /// Builds the slot alone (<see cref="LotPackBuilder"/>), for tools and tests, and grades it; a pack's slot is
+        /// graded from its sequence. DeadEnd runs 1,000 playouts, so a level takes about a tenth of a second. The pack id
+        /// must leave room for the slot's level id (<see cref="LevelId.For"/>).
         /// </summary>
         public static LotGradeResult Grade(PackId pack, LevelIndex slot)
         {
