@@ -90,6 +90,24 @@ namespace PuzzleCore.Tests.Validation
         }
 
         [Fact]
+        public void A_pack_with_a_level_the_engine_refuses_names_that_level()
+        {
+            // The golden board under pack x, its pillar listed twice: readable, but not the canonical text.
+            PackId packId = PackId.Parse("x").Or(default);
+            string text = LotText.Write(SixBySixBoard()).Replace("pillars=4", "pillars=4,4", StringComparison.Ordinal);
+            var level = new PackLevel(LevelId.For(packId, new LevelIndex(0)).Or(default), new LevelIndex(0), LevelFingerprint.OfText(text), text);
+            var file = new PackFile(
+                GameKind.Jam, packId, PackVersion.First, LotText.RulesVersion, new GeneratorVersion(1),
+                levels: ReadOnlyArray.Of(level), retired: ReadOnlyArray.Empty<PackLevel>());
+            string pack = Path.Combine(_folder, "x.pack.json");
+            File.WriteAllText(pack, PackJson.Write(file));
+
+            CliResult result = CliProcess.Run("validate", "--pack", pack, GoldenPath("six-by-six-win.pc-record.json"));
+
+            Assert.Equal((2, pack + ": a pack this engine cannot play: TextNotCanonical at x-0000\n"), (result.ExitCode, result.Output));
+        }
+
+        [Fact]
         public void Two_given_packs_of_one_id_exit_2()
         {
             string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), 1));
