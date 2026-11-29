@@ -1,6 +1,7 @@
 using System;
 using System.Text;
 using PuzzleCore.Hashing;
+using PuzzleCore.Play;
 using PuzzleCore.Randomness;
 using PuzzleCore.Rules;
 using Xunit;
@@ -119,6 +120,19 @@ namespace PuzzleCore.Tests.Core
             hash.AddWord(0x0123456789ABCDEFUL);
 
             Assert.Equal("0619098f38659878f047fc4523abfdfd", new ExactKey(hash.High, hash.Low).ToString());
+        }
+
+        [Fact]
+        public void The_refusal_reasons_keep_their_names_and_places()
+        {
+            // A fixed set (HANDOFF §4.3): new reasons are added at the end only.
+            Assert.Equal(
+                new[]
+                {
+                    "IllegalMove", "SpareOutsideFail", "SecondSpare", "RewindOutsideFail", "RewindOutOfRange",
+                    "BoosterInCompetitiveMode", "InsightLimit", "ActionAfterEnd", "InsightUnavailable",
+                },
+                Enum.GetNames<InvalidReason>());
         }
     }
 }

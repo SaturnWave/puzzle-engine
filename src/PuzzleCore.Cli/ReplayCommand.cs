@@ -7,8 +7,9 @@ using PuzzleCore.Records;
 namespace PuzzleCore.Cli
 {
     /// <summary>
-    /// "replay &lt;level.pc-lot&gt; &lt;record.json&gt;": validates a Jam record against its level, as the
-    /// server will. Exit code 0 = valid, 1 = invalid record, 2 = unreadable input.
+    /// "replay &lt;level.pc-lot&gt; &lt;record.json&gt;": checks a Jam record against the given level (its rules version,
+    /// fingerprint and actions) and prints the verdict with the event count and final key; "validate" finds the level
+    /// itself, as the server will. Exit code 0 = valid, 1 = invalid record, 2 = unreadable input.
     /// </summary>
     internal static class ReplayCommand
     {
@@ -26,7 +27,7 @@ namespace PuzzleCore.Cli
                 return 2;
             }
 
-            switch (RecordJson.Read(File.ReadAllText(recordPath), ExitJson.Instance))
+            switch (RecordJson.Read(RecordFile.Read(recordPath), ExitJson.Instance))
             {
                 case RecordReadResult<Exit>.Read read:
                     return Validate(loaded.Level, read.Record, output);
@@ -47,6 +48,12 @@ namespace PuzzleCore.Cli
 
         private static int Validate(LotLevel level, ActionRecord<Exit> record, TextWriter output)
         {
+            if (record.RulesVersion != LotText.RulesVersion)
+            {
+                output.Write("UnsupportedVersion\n");
+                return 1;
+            }
+
             if (record.Level.Fingerprint.Hex != LotText.Fingerprint(level))
             {
                 output.Write("UnknownLevel: the record's fingerprint does not match this level.\n");

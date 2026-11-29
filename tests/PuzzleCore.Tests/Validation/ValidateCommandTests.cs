@@ -1,9 +1,12 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using PuzzleCore.Jam;
+using PuzzleCore.Play;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
+using PuzzleCore.Search;
 using PuzzleCore.Tests.Support;
 using Xunit;
 using static PuzzleCore.Tests.Validation.ValidationRecords;
@@ -60,8 +63,9 @@ namespace PuzzleCore.Tests.Validation
             string failed = Record("failed", Move(0), Move(3), Move(1), Move(8));
             string spared = Record("spared", Move(0), Move(3), Move(1), Move(8), TakeSpare());
             string concededAfterFail = Record("conceded-after-fail", Move(0), Move(3), Move(1), Move(8), Concede());
+            string rescued = Record("rescued", RescuedByTheSpare());
 
-            CliResult result = CliProcess.Run("validate", conceded, leftWinnable, leftLost, failed, spared, concededAfterFail);
+            CliResult result = CliProcess.Run("validate", conceded, leftWinnable, leftLost, failed, spared, concededAfterFail, rescued);
 
             Assert.Equal(
                 (0, conceded + ": Valid, conceded, moves 1, final position winnable\n"
@@ -70,7 +74,8 @@ namespace PuzzleCore.Tests.Validation
                     + failed + ": Valid, failed (SlotsFull), moves 4, final position not winnable\n"
                     + spared + ": Valid, still in play (retry or quit), moves 4, spare used, final position winnable\n"
                     + concededAfterFail + ": Valid, conceded, moves 4, final position not winnable\n"
-                    + "valid 6/6\n"),
+                    + rescued + ": Valid, won, moves 9, spare used\n"
+                    + "valid 7/7\n"),
                 (result.ExitCode, result.Output));
         }
 
@@ -115,6 +120,47 @@ namespace PuzzleCore.Tests.Validation
             Assert.EndsWith("valid 0/1\n", result.Output, StringComparison.Ordinal);
         }
 
+        [Theory]
+        [InlineData("unknown", "malformed")]
+        [InlineData("malformed", "unknown")]
+        public void A_worse_record_sets_the_exit_code_in_either_order(string first, string second)
+        {
+            string SavedRecordOf(string kind) => kind == "unknown"
+                ? Saved(kind, Golden("six-by-six-win.pc-record.json").Replace("\"six-by-six\"", "\"seven-by-seven\"", StringComparison.Ordinal))
+                : Saved(kind, "{}");
+
+            CliResult result = CliProcess.Run("validate", SavedRecordOf(first), SavedRecordOf(second));
+
+            Assert.Equal(2, result.ExitCode);
+        }
+
+        [Theory]
+        [InlineData("")] // no path at all
+        [InlineData("folder")] // a folder, not a file
+        public void A_path_that_cannot_be_read_leaves_the_next_records_to_be_judged(string kind)
+        {
+            string unreadable = kind == "folder" ? _folder : kind;
+            string valid = GoldenPath("six-by-six-win.pc-record.json");
+
+            CliResult result = CliProcess.Run("validate", unreadable, valid);
+            string[] lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+            Assert.Equal(2, result.ExitCode);
+            Assert.StartsWith(unreadable + ": cannot read: ", lines[0], StringComparison.Ordinal);
+            Assert.Equal(valid + ": Valid, won, moves 9", lines[1]);
+        }
+
+        [Fact]
+        public void A_byte_order_mark_is_part_of_the_record_as_a_server_would_get_it()
+        {
+            string marked = Path.Combine(_folder, "marked.pc-record.json");
+            File.WriteAllText(marked, Golden("six-by-six-win.pc-record.json"), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            CliResult result = CliProcess.Run("validate", marked);
+
+            Assert.Equal((2, marked + ": Malformed: $: not valid JSON\nvalid 0/1\n"), (result.ExitCode, result.Output));
+        }
+
         [Fact]
         public void The_exit_code_is_the_worst_of_the_records()
         {
@@ -131,6 +177,23 @@ namespace PuzzleCore.Tests.Validation
             Assert.StartsWith(missing + ": cannot read: ", lines[1], StringComparison.Ordinal);
             Assert.Equal(valid + ": Valid, won, moves 9", lines[2]);
             Assert.Equal("valid 1/3", lines[3]);
+        }
+
+        /// <summary>The fail of 0, 3, 1, 8, the spare, then the solver's win from there.</summary>
+        private static RecordAction<Exit>[] RescuedByTheSpare()
+        {
+            var rules = new JamRules(SixBySixBoard());
+            var attempt = new Attempt<LotState, Exit, ExitRejection>(rules, rules.Start, PlayMode.Campaign);
+            foreach (int piece in new[] { 0, 3, 1, 8 })
+            {
+                Assert.IsType<StepResult<ExitRejection>.Done>(attempt.Move(new Exit(new PieceId((byte)piece))));
+            }
+
+            Assert.IsType<StepResult<ExitRejection>.Done>(attempt.TakeSpare());
+            var solved = Assert.IsType<SolveResult<Exit>.Solved>(LotSolver.SolveFrom(rules.Level, attempt.Current, new NodeBudget(1_000_000)));
+            return new[] { Move(0), Move(3), Move(1), Move(8), TakeSpare() }
+                .Concat(solved.Path.Select(exit => Move(exit.Piece.Value)))
+                .ToArray();
         }
 
         /// <summary>A record of the golden 6×6 board with these actions, saved in the test's folder; returns its path.</summary>

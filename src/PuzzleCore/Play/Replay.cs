@@ -20,7 +20,7 @@ namespace PuzzleCore.Play
 
         public sealed record Invalid(ActionIndex At, InvalidReason Reason) : ReplayVerdict;
 
-        /// <summary>No level has the record's pack id, level id and fingerprint.</summary>
+        /// <summary>No level for the record's pack id and level id, or its fingerprint is another (TC13).</summary>
         public sealed record UnknownLevel : ReplayVerdict;
 
         /// <summary>A pc-record format version or a rules version the engine does not implement.</summary>

@@ -287,8 +287,10 @@ public interface IReplayValidator { ReplayVerdict Validate(string recordJson); }
 // an engine fault.)
 // PuzzleCore.Validation's LotReplayValidator (Covered Lot P6) looks the level up by pack id and level id, then compares
 // the fingerprint (TC13): UnknownLevel for a level no source has, UnsupportedVersion for another pc-record format or a
-// rulesVersion the engine does not implement, Malformed for text that is not a record of its game. It never solves.
-// Until P7's packs, its sources are hand-made levels (the golden 6×6 board) and LotPackBuilder for slot ids.
+// rulesVersion the engine does not implement, Malformed for text that is not a record of its game, or longer than 256 Ki
+// characters (refused unparsed); a Malformed verdict keeps at most 20 problems. Replaying never solves.
+// Until P7's packs, its sources are hand-made levels (the golden 6×6 board) and LotPackBuilder for slot ids, which is for
+// tools and tests only: it accepts any pack and building a level runs the generator.
 // Replay.Run(rules, start, mode, actions) gives ReplayReport(Verdict, Events, Final ExactKey) for golden replays;
 // Replay.Run(attempt, actions) leaves the caller the attempt (the validate command reads its final position).
 public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOutsideFail, RewindOutOfRange,

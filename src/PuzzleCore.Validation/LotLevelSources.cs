@@ -41,8 +41,9 @@ namespace PuzzleCore.Validation
 
     /// <summary>
     /// Every pack's campaign slots, built on demand by <see cref="LotPackBuilder"/>: "{packId}-{slot:0000}" names that
-    /// slot's level, and a slot the builder rejects has none. It builds whatever pack it is asked for, so it serves tools
-    /// and tests until P7's embedded packs.
+    /// slot's level, and a slot the builder rejects has none. For tools and tests only, until P7's embedded packs: it
+    /// accepts any pack id a record invents, and building a level runs the generator. Never register it where records
+    /// come from players.
     /// </summary>
     public sealed class LotSlotLevels : ILotLevelSource
     {

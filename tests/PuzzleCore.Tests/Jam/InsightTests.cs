@@ -135,6 +135,17 @@ namespace PuzzleCore.Tests.Jam
         }
 
         [Fact]
+        public void The_cell_is_judged_in_the_current_state()
+        {
+            // Under these rules the first move hides nothing more, without lifting a cover: the attempt must ask the state now.
+            LotLevel level = FreeCarsWithCoversOn(8);
+            Attempt<LotState, Exit, ExitRejection> attempt = Begin(new HiddenUntilTheFirstMoveRules(level), level);
+            Play(attempt, 0);
+
+            Assert.Equal(Unavailable, attempt.UseInsight(Cell(8)));
+        }
+
+        [Fact]
         public void Covered_lot_allows_insight_only_in_play()
         {
             Assert.Equal(InsightTiming.InPlayOnly, new JamRules(Load(SixBySix())).InsightTiming);
@@ -202,6 +213,19 @@ namespace PuzzleCore.Tests.Jam
             public InsightTiming InsightTiming => InsightTiming.AnyTime;
 
             public bool IsHidden(in LotState state, HiddenCell cell) => Jam.IsHidden(state, cell);
+        }
+
+        /// <summary>The Jam rules, except that once any vehicle has left no cell counts as hidden.</summary>
+        private sealed class HiddenUntilTheFirstMoveRules : JamRulesWithoutInsightRules, IInsightRules<LotState>
+        {
+            public HiddenUntilTheFirstMoveRules(LotLevel level)
+                : base(level)
+            {
+            }
+
+            public InsightTiming InsightTiming => InsightTiming.InPlayOnly;
+
+            public bool IsHidden(in LotState state, HiddenCell cell) => state.ExitedCount == 0 && Jam.IsHidden(state, cell);
         }
     }
 }

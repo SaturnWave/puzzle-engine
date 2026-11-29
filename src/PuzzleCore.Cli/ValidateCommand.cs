@@ -56,7 +56,7 @@ namespace PuzzleCore.Cli
             string text;
             try
             {
-                text = File.ReadAllText(path);
+                text = RecordFile.Read(path);
             }
             catch (IOException problem)
             {
@@ -74,20 +74,14 @@ namespace PuzzleCore.Cli
             return validator.Check(text) switch
             {
                 LotCheck.Replayed replayed => Replayed(replayed),
-                LotCheck.NotReplayed refused => NotReplayed(refused.Verdict),
+                LotCheck.Malformed malformed => new Judgement(Result.Unreadable, "Malformed: " + string.Join("; ", malformed.Problems)),
+                LotCheck.UnsupportedVersion => new Judgement(Result.Refused, "UnsupportedVersion"),
+                LotCheck.UnknownLevel => new Judgement(Result.Refused, "UnknownLevel"),
                 _ => throw new InvalidOperationException("Unknown check result."),
             };
         }
 
         private static Judgement CannotRead(Exception problem) => new(Result.Unreadable, "cannot read: " + problem.Message);
-
-        private static Judgement NotReplayed(ReplayVerdict verdict) => verdict switch
-        {
-            ReplayVerdict.Malformed malformed => new Judgement(Result.Unreadable, "Malformed: " + string.Join("; ", malformed.Problems)),
-            ReplayVerdict.UnsupportedVersion => new Judgement(Result.Refused, "UnsupportedVersion"),
-            ReplayVerdict.UnknownLevel => new Judgement(Result.Refused, "UnknownLevel"),
-            _ => throw new InvalidOperationException("Unknown refusal."),
-        };
 
         private static Judgement Replayed(LotCheck.Replayed replayed) => replayed.Report.Verdict switch
         {

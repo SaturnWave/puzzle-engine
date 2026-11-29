@@ -67,7 +67,7 @@ namespace PuzzleCore.Tests.Validation
             string record = Golden("six-by-six-win.pc-record.json")
                 .Replace(LotTextTests.SixBySixFingerprint, new string('0', LevelFingerprint.Length), StringComparison.Ordinal);
 
-            var check = Assert.IsType<LotCheck.NotReplayed>(Validator().Check(record));
+            var check = Assert.IsType<LotCheck.UnknownLevel>(Validator().Check(record));
 
             Assert.Equal(Unknown, check.Verdict);
         }
@@ -152,9 +152,34 @@ namespace PuzzleCore.Tests.Validation
         [InlineData("{\"format\":\"pc-lot\",\"formatVersion\":1}", "$.format")]
         public void Text_that_is_no_record_is_malformed(string text, string path)
         {
-            var check = Assert.IsType<LotCheck.NotReplayed>(Validator().Check(text));
+            var check = Assert.IsType<LotCheck.Malformed>(Validator().Check(text));
 
             Assert.Equal(path, Assert.IsType<ReplayVerdict.Malformed>(check.Verdict).Problems.Single().Path);
+        }
+
+        [Fact]
+        public void A_record_longer_than_the_cap_is_malformed_without_being_read()
+        {
+            // The golden win, padded with spaces, which JSON allows: valid at the cap, refused one character past it.
+            string win = Golden("six-by-six-win.pc-record.json");
+            string atTheCap = win + new string(' ', LotReplayValidator.MaxRecordLength - win.Length);
+
+            Assert.IsType<ReplayVerdict.Valid>(Validator().Validate(atTheCap));
+            var refused = Assert.IsType<ReplayVerdict.Malformed>(Validator().Validate(atTheCap + " "));
+            Assert.Equal("$: longer than a record may be", refused.Problems.Single().ToString());
+        }
+
+        [Fact]
+        public void A_malformed_record_keeps_only_its_first_problems()
+        {
+            // Every empty action has problems of its own: far more than the verdict keeps.
+            string actions = string.Join(",", Enumerable.Repeat("{}", 100));
+            string record = "{\"format\":\"pc-record\",\"formatVersion\":1,\"actions\":[" + actions + "]}";
+
+            var verdict = Assert.IsType<ReplayVerdict.Malformed>(Validator().Validate(record));
+
+            Assert.Equal(LotReplayValidator.MaxProblems, verdict.Problems.Count);
+            Assert.Equal("$.game", verdict.Problems[0].Path);
         }
 
         [Fact]
