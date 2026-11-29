@@ -11,7 +11,7 @@ namespace PuzzleCore.Tests.Support
     internal static class ProjectRules
     {
         public static IReadOnlyList<string> UnityBoundProjects { get; } =
-            new[] { "PuzzleCore", "PuzzleCore.Jam", "PuzzleCore.Bot", "PuzzleCore.Validation" };
+            new[] { "PuzzleCore", "PuzzleCore.Jam", "PuzzleCore.Bot", "PuzzleCore.Validation", "PuzzleMeta" };
 
         public static IReadOnlyDictionary<string, IReadOnlyList<string>> AllowedProjectReferences { get; } =
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
@@ -20,6 +20,7 @@ namespace PuzzleCore.Tests.Support
                 ["PuzzleCore.Jam"] = new[] { "PuzzleCore" },
                 ["PuzzleCore.Bot"] = new[] { "PuzzleCore", "PuzzleCore.Jam" },
                 ["PuzzleCore.Validation"] = new[] { "PuzzleCore", "PuzzleCore.Jam" },
+                ["PuzzleMeta"] = Array.Empty<string>(),
                 ["PuzzleCore.Gen"] = new[] { "PuzzleCore", "PuzzleCore.Jam", "PuzzleCore.Bot" },
                 ["PuzzleCore.Cli"] = new[] { "PuzzleCore", "PuzzleCore.Jam", "PuzzleCore.Bot", "PuzzleCore.Validation", "PuzzleCore.Gen" },
             };
