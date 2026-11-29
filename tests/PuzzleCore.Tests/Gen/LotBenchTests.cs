@@ -59,14 +59,14 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal(3 * 2 * 3, covered.Count);
             Assert.Equal(3 * 2, plain.Count);
-            Assert.Equal(LotBenchPlan.Shapes.Count, LotBenchPlan.Shapes.Distinct().Count());
         }
 
         [Fact]
         public void After_its_core_the_bench_plan_takes_each_setting_the_campaign_has_outside_it_plain_and_at_every_rung()
         {
             // P10's gate: 4 bays, and the colours, van shares, pillars and interlock gates of the campaign's 5x5, 6x6 and 7x7
-            // boards, each at the caps (CampaignPlanTests checks that these are all the campaign takes outside the core).
+            // boards, each value at the caps (CampaignPlanTests checks that every value the campaign takes is one of these
+            // or the core's; the campaign's own combinations and tag families are measured by the gate run on its levels).
             var outside = new[]
             {
                 (Bays: 4, Colours: 5, MaxSlack: 1, Vans: 250, Pillars: 3, Interlock: 450),

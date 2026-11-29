@@ -9,7 +9,7 @@ using PuzzleCore.Packs;
 namespace PuzzleCore.Tests.Support
 {
     /// <summary>One line of a build report after its header: the id the slot would have had, its slot, the reason and the tries' failures.</summary>
-    internal sealed record ReportedReject(string LevelId, int Slot, string Reason, IReadOnlyList<string> GeneratorTries);
+    internal sealed record ReportedReject(string LevelId, int Slot, BuildFailure Reason, IReadOnlyList<TryFailure> GeneratorTries);
 
     /// <summary>
     /// The campaign pack the repository holds in packs/jam, which the CLI embeds for validate and the playtest loads, with
@@ -64,9 +64,16 @@ namespace PuzzleCore.Tests.Support
                 throw new InvalidOperationException("A build report line has four fields: " + line);
             }
 
-            string[] tries = fields[3].Length == 0 ? Array.Empty<string>() : fields[3].Split(';');
-            return new ReportedReject(fields[0], int.Parse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture), fields[2], tries);
+            TryFailure[] tries = fields[3].Length == 0 ? Array.Empty<TryFailure>() : fields[3].Split(';').Select(Named<TryFailure>).ToArray();
+            return new ReportedReject(fields[0], int.Parse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture), Named<BuildFailure>(fields[2]), tries);
         }
+
+        /// <summary>The member with exactly this name; a misspelt or numeric name is a broken repository, so that throws.</summary>
+        private static TEnum Named<TEnum>(string name)
+            where TEnum : struct, Enum =>
+            Enum.GetNames<TEnum>().Contains(name, StringComparer.Ordinal)
+                ? Enum.Parse<TEnum>(name)
+                : throw new InvalidOperationException("A build report names no " + typeof(TEnum).Name + " " + name + ".");
 
         private static string Text(string file) => File.ReadAllText(RepositoryLayout.FullPath(Folder + file));
     }

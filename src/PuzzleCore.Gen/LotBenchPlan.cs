@@ -35,10 +35,10 @@ namespace PuzzleCore.Gen
 
         /// <summary>The settings the campaign takes outside the core (P10), at the caps.</summary>
         private static readonly ReadOnlyArray<LotPlan> OutsideSettings = ReadOnlyArray.Of(
-            AtTheCaps(bays: 4, colours: 5, maxSlack: 1, vanShare: 250, pillars: 3, minBlocked: 450),
-            AtTheCaps(bays: 5, colours: 3, maxSlack: 2, vanShare: 0, pillars: 0, minBlocked: 300),
-            AtTheCaps(bays: 5, colours: 3, maxSlack: 2, vanShare: 150, pillars: 1, minBlocked: 400),
-            AtTheCaps(bays: 5, colours: 4, maxSlack: 2, vanShare: 200, pillars: 2, minBlocked: 500));
+            AtTheCaps(bays: 4, colours: 5, maxSlack: 1, vanShare: new PerMille(250), pillars: 3, minBlocked: new PerMille(450)),
+            AtTheCaps(bays: 5, colours: 3, maxSlack: 2, vanShare: new PerMille(0), pillars: 0, minBlocked: new PerMille(300)),
+            AtTheCaps(bays: 5, colours: 3, maxSlack: 2, vanShare: new PerMille(150), pillars: 1, minBlocked: new PerMille(400)),
+            AtTheCaps(bays: 5, colours: 4, maxSlack: 2, vanShare: new PerMille(200), pillars: 2, minBlocked: new PerMille(500)));
 
         public static PackId Pack { get; } =
             PackId.Parse("bench-jam").TryGet(out PackId pack) ? pack : throw new InvalidOperationException("The bench pack id is malformed.");
@@ -54,7 +54,7 @@ namespace PuzzleCore.Gen
         {
             int index = slot.Value % CycleSlots;
             return index < CoreSlots
-                ? AtTheCaps(bays: 5 + ((index / 2) % 3), colours: 5 + ((index / 18) % 2), maxSlack: 3, vanShare: 250, pillars: 3, minBlocked: 450)
+                ? AtTheCaps(bays: 5 + ((index / 2) % 3), colours: 5 + ((index / 18) % 2), maxSlack: 3, vanShare: new PerMille(250), pillars: 3, minBlocked: new PerMille(450))
                 : OutsideSettings[(index - CoreSlots) / SlotsPerSetting];
         }
 
@@ -69,7 +69,7 @@ namespace PuzzleCore.Gen
             return new BenchShape(For(slot), rung);
         }
 
-        private static LotPlan AtTheCaps(int bays, int colours, int maxSlack, int vanShare, int pillars, int minBlocked) => new(
+        private static LotPlan AtTheCaps(int bays, int colours, int maxSlack, PerMille vanShare, int pillars, PerMille minBlocked) => new(
             Width: LotSide,
             Height: LotSide,
             Colours: colours,
@@ -77,9 +77,9 @@ namespace PuzzleCore.Gen
             Bays: bays,
             MinSlack: 0,
             MaxSlack: maxSlack,
-            VanShare: new PerMille(vanShare),
+            VanShare: vanShare,
             Pillars: pillars,
-            MinBlocked: new PerMille(minBlocked));
+            MinBlocked: minBlocked);
 
         /// <summary>The core's rung steps every six slots; an outside setting's is its covered slot's place among its three.</summary>
         private static DeductionRung RungOf(LevelIndex slot)

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using PuzzleCore.Gen;
 using PuzzleCore.Jam;
@@ -22,8 +24,10 @@ namespace PuzzleCore.Tests.Gen
         {
             // P10's gate: a setting outside the bench plan is added to the bench pack first. The bench measures the budgets at
             // the caps (8x8, 24 vehicles, 5 covers), where a smaller lot, fewer vehicles or fewer covers make a smaller search,
-            // so the campaign's stay within them; its bays, colours, van shares, pillars, interlock gates and slack bands must
-            // each be ones the bench takes.
+            // so the campaign's stay within them; each of its bays (with their slack band), colours, van shares, pillars and
+            // interlock gates must be a value the bench takes. This checks values one by one: the campaign's combinations of
+            // them (4 bays on the small boards) and its narrower tag families are measured on its own levels by the gate
+            // run, which runs every clue check with its default budget.
             LotPlan[] bench = LotBenchPlan.Shapes.Select(shape => shape.Plan).Distinct().ToArray();
             foreach (LotSlotPlan slot in Plans.Campaign.Segments.SelectMany(segment => segment.Cycle))
             {
@@ -85,7 +89,8 @@ namespace PuzzleCore.Tests.Gen
                     ? (covers.Covers, LevelKind.Think, Option.Some(covers.Rung), covers.TagFamilies)
                     : (0, LevelKind.Plan, Option.None<DeductionRung>(), TagFamilies.All);
                 Option<DeductionRung> rung = grade.Deduction.TryGet(out DeductionGrade.Graded? deduction) ? Option.Some(deduction.Rung) : Option.None<DeductionRung>();
-                int slack = lot.Bays.Value - grade.Plan.PeakPar.Or(default).Value;
+                Assert.True(grade.Plan.PeakPar.TryGet(out CapacityCount peakPar), "no PeakPar at " + packed.Level.Value);
+                int slack = lot.Bays.Value - peakPar.Value;
 
                 Assert.Equal(packed.Slot, presentation.Levels[index].Slot);
                 Assert.Equal(
@@ -98,17 +103,47 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
-        public void The_committed_campaign_pack_s_first_slots_are_what_the_plan_builds_now()
+        public void The_first_slot_of_each_entry_of_the_campaign_plan_is_what_the_plan_builds_now()
         {
-            // A changed plan (a gate, a board, a slack band) with packs/jam left as it was fails here: rebuild packs/jam
-            // with "gen campaign-jam <its length> <outDir> --plan packs/jam/campaign-jam.plan.json". The first ten slots are
-            // the teaching boards, which build fast, and every later slot's novelty window starts from them.
-            const int slots = 10;
-            GradedLotPack built = LotPackWriter.Build(CampaignJam, Plans.Campaign, slots);
+            // Each cycle entry's first slot is rebuilt as the pack sequence builds it: novel against the 20 committed levels
+            // before it, with its bot gates. A changed board, covers or gate that changes that slot, with packs/jam left as
+            // it was, fails here; rebuild packs/jam with "gen campaign-jam <its length> <outDir> --plan
+            // packs/jam/campaign-jam.plan.json". A change that alters only later slots (a gate that binds there, a budget)
+            // still needs that rebuild and a new generator version (Q29); the gate's full rebuild compares every slot.
+            IReadOnlyList<PackedLot> committed = CommittedCampaign.Pack.Levels;
+            foreach (int slot in FirstSlotOfEachEntry(Plans.Campaign))
+            {
+                NoveltyWindow recent = committed.Where(level => level.Slot.Value < slot).TakeLast(NoveltyWindow.Size)
+                    .Aggregate(NoveltyWindow.Empty, (window, level) => window.With(LotShape.Of(level.Lot)));
+                BuildResult rebuilt = LotPackBuilder.Build(CampaignJam, new LevelIndex(slot), Plans.Campaign, recent, LotGateBots.Instance);
+                string expected = committed.Where(level => level.Slot.Value == slot).Select(level => LotText.Write(level.Lot))
+                    .Concat(CommittedCampaign.Rejects.Where(reject => reject.Slot == slot).Select(reject => reject.Reason.ToString()))
+                    .Single();
+                string actual = rebuilt switch
+                {
+                    BuildResult.Built built => LotText.Write(built.Level.Level),
+                    BuildResult.Rejected rejected => rejected.Reason.ToString(),
+                    _ => throw new InvalidOperationException("BuildResult is a closed set."),
+                };
 
-            Assert.Equal(
-                CommittedCampaign.Container.Levels.Where(level => level.Slot.Value < slots).Select(level => (level.Slot, level.Fingerprint)),
-                built.Levels.Select(level => (level.Slot, level.Fingerprint)));
+                Assert.True(expected == actual, "slot " + slot.ToString(CultureInfo.InvariantCulture) + " is not what the plan builds now");
+            }
+        }
+
+        /// <summary>The first slot of each entry of each segment's cycle, in slot order.</summary>
+        private static IEnumerable<int> FirstSlotOfEachEntry(LotContentPlan plan)
+        {
+            int start = 0;
+            foreach (LotSegment segment in plan.Segments)
+            {
+                int slots = segment.Slots.TryGet(out int count) ? count : segment.Cycle.Count;
+                for (int entry = 0; entry < Math.Min(slots, segment.Cycle.Count); entry++)
+                {
+                    yield return start + entry;
+                }
+
+                start += slots;
+            }
         }
     }
 }

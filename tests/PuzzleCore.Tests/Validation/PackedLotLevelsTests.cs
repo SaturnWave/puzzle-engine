@@ -23,7 +23,7 @@ namespace PuzzleCore.Tests.Validation
     /// </summary>
     public sealed class PackedLotLevelsTests
     {
-        private static readonly string[] GateRefusals = { "GreedyAboveCap", "Planner1BelowFloor", "Planner3BelowBand", "Planner3AboveBand" };
+        private static readonly TryFailure[] GateRefusals = { TryFailure.GreedyAboveCap, TryFailure.Planner1BelowFloor, TryFailure.Planner3BelowBand, TryFailure.Planner3AboveBand };
 
         [Fact]
         public void The_validator_finds_every_level_of_the_written_campaign_pack()
@@ -112,10 +112,10 @@ namespace PuzzleCore.Tests.Validation
                 int refusals = reject.GeneratorTries.Count(failure => GateRefusals.Contains(failure));
                 (int Tries, bool Refused) expected = reject.Reason switch
                 {
-                    "PlainRejected" => (tries, false),
-                    "GatesRejected" => (tries, true),
-                    "CoverRejected" => (0, false),
-                    _ => throw new InvalidOperationException("Not a build failure: " + reject.Reason),
+                    BuildFailure.PlainRejected => (tries, false),
+                    BuildFailure.GatesRejected => (tries, true),
+                    BuildFailure.CoverRejected => (0, false),
+                    _ => throw new InvalidOperationException("BuildFailure is a closed set."),
                 };
 
                 Assert.Equal(
