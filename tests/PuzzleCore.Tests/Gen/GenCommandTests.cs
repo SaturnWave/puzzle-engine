@@ -60,5 +60,36 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(File.ReadAllText(Path.Combine(_folder, "campaign-jam-0000.pc-lot")), level.Text);
             Assert.Equal(LotText.Write(Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack.Pack, new LevelIndex(0))).Level.Level), level.Text);
         }
+
+        [Fact]
+        public void A_count_of_zero_builds_nothing_and_exits_0()
+        {
+            CliResult result = CliProcess.Run("gen", "campaign-jam", "0");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.StartsWith("built 0/0, ", result.Output, StringComparison.Ordinal);
+            Assert.Single(result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        [Fact]
+        public void A_pack_id_with_no_room_for_its_level_ids_exits_2()
+        {
+            // 60 characters: a valid pack id, but {packId}-{slot:0000} would have 65.
+            string pack = new string('a', 60);
+
+            CliResult result = CliProcess.Run("gen", pack, "1");
+
+            Assert.Equal((2, "the pack id is too long: level ids {packId}-{slot:0000} have at most 64 characters\n"), (result.ExitCode, result.Output));
+        }
+
+        [Fact]
+        public void Bad_arguments_exit_2_with_the_usage()
+        {
+            CliResult badCount = CliProcess.Run("gen", "campaign-jam", "many");
+            CliResult badPack = CliProcess.Run("gen", "Campaign Jam", "1");
+
+            Assert.Equal((2, "usage: gen <packId> <count> [outDir]\n"), (badCount.ExitCode, badCount.Output));
+            Assert.Equal((2, "usage: gen <packId> <count> [outDir]\n"), (badPack.ExitCode, badPack.Output));
+        }
     }
 }

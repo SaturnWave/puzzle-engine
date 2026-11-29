@@ -61,12 +61,13 @@ namespace PuzzleCore.Cli
             foreach (KeyValuePair<DeductionRung, RungTally> rung in tallies)
             {
                 int perMille = rung.Value.Built * 1000 / rung.Value.Planned;
-                int coverPerMille = rung.Value.Built * 1000 / (rung.Value.Planned - rung.Value.PlainRejected);
+                int covering = rung.Value.Planned - rung.Value.PlainRejected;
+                string coverRate = covering == 0 ? "none covered" : Number(rung.Value.Built * 1000 / covering) + " per mille";
                 everyRungBuilds &= perMille >= RequiredPerMille;
                 output.Write(string.Concat(
                     ContractNames.Of(rung.Key), ": planned ", Number(rung.Value.Planned), ", built ", Number(rung.Value.Built),
                     ", plain rejected ", Number(rung.Value.PlainRejected), ", cover rejected ", Number(rung.Value.CoverRejected),
-                    ", rate ", Number(perMille), " per mille (covering alone: ", Number(coverPerMille), " per mille)\n"));
+                    ", rate ", Number(perMille), " per mille (covering alone: ", coverRate, ")\n"));
             }
 
             output.Write(clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture) + " ms\n");
