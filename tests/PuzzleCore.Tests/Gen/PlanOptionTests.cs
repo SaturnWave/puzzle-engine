@@ -84,7 +84,7 @@ namespace PuzzleCore.Tests.Gen
             Assert.Contains("\nsimulated 3/3, ", sim.Output, StringComparison.Ordinal);
             Assert.Equal(0, rungs.ExitCode);
             Assert.Single(rungs.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-            Assert.Contains("\ngate campaign-jam: 3 slots, built 3 (0 covered), ", bench.Output, StringComparison.Ordinal);
+            Assert.Contains("\ngate campaign-jam: built 3 of 3 slots (0 covered), ", bench.Output, StringComparison.Ordinal);
         }
 
         [Fact]

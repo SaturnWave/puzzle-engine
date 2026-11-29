@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Play;
@@ -33,15 +34,54 @@ namespace PuzzleCore.Gen
             && PeakParMismatches == 0 && Budgets.GeneratorFaults == 0;
     }
 
-    /// <summary>The engineering gate's run over a pack's first slots, as the pack holds them (P9, TC16).</summary>
+    /// <summary>The engineering gate's run over a pack's first levels, as the pack holds them (P9, TC16).</summary>
     public static class LotGateRun
     {
         /// <summary>
-        /// The pack's first slots under the plan, built in order with the novelty gate and the plan's bot gates
-        /// (<see cref="LotPackSequence"/>, <see cref="LotGateBots"/>).
+        /// The most slots a run reads for each level it asks for. A pack that builds fewer levels than half its slots stops
+        /// there, and the bench's verdict says the run lacks levels.
         /// </summary>
-        public static ReadOnlyArray<PackSlot> Build(PackId pack, LotContentPlan plan, int count) =>
-            LotPackSequence.First(pack, plan, count, NoveltyWindow.Empty, LotGateBots.Instance);
+        public const int MaxSlotsPerLevel = 2;
+
+        /// <summary>
+        /// The pack's slots under the plan in order from slot 0, each built as it is read, with the novelty gate and the
+        /// plan's bot gates (<see cref="LotPackSequence"/>, <see cref="LotGateBots"/>; P10), up to the plan's last slot.
+        /// </summary>
+        public static IEnumerable<PackSlot> Slots(PackId pack, LotContentPlan plan)
+        {
+            var sequence = new LotPackSequence(pack, plan, NoveltyWindow.Empty, LotGateBots.Instance);
+            for (int slot = 0; plan.Holds(new LevelIndex(slot)); slot++)
+            {
+                yield return sequence.BuildNext();
+            }
+        }
+
+        /// <summary>
+        /// The slots in order up to the one that builds the <paramref name="levels"/>th level, rejected ones included, reading
+        /// no slot after it: the gate's 1,000-level pack. It stops early after <see cref="MaxSlotsPerLevel"/> slots a level.
+        /// </summary>
+        public static ReadOnlyArray<PackSlot> UntilBuilt(IEnumerable<PackSlot> slots, int levels)
+        {
+            if (levels < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(levels), levels, "A level count is never negative.");
+            }
+
+            var taken = new List<PackSlot>();
+            int built = 0;
+            using IEnumerator<PackSlot> next = slots.GetEnumerator();
+            long maxSlots = (long)MaxSlotsPerLevel * levels;
+            while (built < levels && taken.Count < maxSlots && next.MoveNext())
+            {
+                taken.Add(next.Current);
+                built += next.Current.Result is BuildResult.Built ? 1 : 0;
+            }
+
+            return ReadOnlyArray.CopyOf(taken);
+        }
+
+        /// <summary>The pack's slots under the plan up to its <paramref name="levels"/>th level (<see cref="UntilBuilt"/>), or to the plan's end.</summary>
+        public static ReadOnlyArray<PackSlot> Build(PackId pack, LotContentPlan plan, int levels) => UntilBuilt(Slots(pack, plan), levels);
 
         /// <summary>
         /// Checks every built level: its text loads back to the same text, a covered level's clues fix exactly one answer and

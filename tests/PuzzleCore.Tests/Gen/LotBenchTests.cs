@@ -347,6 +347,40 @@ namespace PuzzleCore.Tests.Gen
             Assert.True(planted.TryGet(out (BenchFail Fail, int Budget) found), "No fail position has a shorter rewind that wins with fewer nodes than the longest.");
             Assert.Equal(1, LotBench.RewindFallbackCases(new[] { found.Fail }, new NodeBudget(found.Budget)));
             Assert.Equal(0, LotBench.RewindFallbackCases(fails, Ample));
+
+            // With one node the longest rewind runs out too, but no shorter rewind wins within it: the fallback could not help.
+            Assert.Equal(0, LotBench.RewindFallbackCases(new[] { found.Fail }, new NodeBudget(1)));
+        }
+
+        [Fact]
+        public void A_check_that_runs_out_answers_budget_exceeded_or_unknown()
+        {
+            var nodes = new NodeCount(7);
+
+            Assert.Equal(
+                new[] { BenchAnswer.BudgetExceeded, BenchAnswer.BudgetExceeded, BenchAnswer.BudgetExceeded, BenchAnswer.Unknown, BenchAnswer.Unknown, BenchAnswer.Unknown },
+                new[]
+                {
+                    LotBench.AnswerOf(new PeakParResult.BudgetExceeded(nodes)),
+                    LotBench.AnswerOf(new DeductionGrade.BudgetExceeded(nodes)),
+                    LotBench.AnswerOf(new Uniqueness.BudgetExceeded(nodes)),
+                    LotBench.AnswerOf(new NearMiss.Unknown(nodes)),
+                    LotBench.AnswerOf(RewindReach.Unknown),
+                    LotBench.AnswerOf(new FailCause.Unknown(nodes)),
+                });
+            Assert.Equal(
+                new[] { BenchAnswer.Unsolvable, BenchAnswer.Graded, BenchAnswer.NeedsGuess, BenchAnswer.Contradiction, BenchAnswer.Winnable, BenchAnswer.NotWinnable, BenchAnswer.Capacity, BenchAnswer.Deduction },
+                new[]
+                {
+                    LotBench.AnswerOf(new PeakParResult.Unsolvable()),
+                    LotBench.AnswerOf(new DeductionGrade.Graded(DeductionRung.D2, new StepCount(3))),
+                    LotBench.AnswerOf(new DeductionGrade.NeedsGuess()),
+                    LotBench.AnswerOf(new Uniqueness.Contradiction()),
+                    LotBench.AnswerOf(RewindReach.Winnable),
+                    LotBench.AnswerOf(RewindReach.NotWinnable),
+                    LotBench.AnswerOf(new FailCause.Capacity(new MoveCount(1))),
+                    LotBench.AnswerOf(new FailCause.Deduction(new MoveCount(2))),
+                });
         }
 
         [Fact]

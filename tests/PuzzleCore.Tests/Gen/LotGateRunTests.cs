@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using PuzzleCore.Gen;
 using PuzzleCore.Jam;
+using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
 using PuzzleCore.Tests.Jam;
@@ -94,6 +95,74 @@ namespace PuzzleCore.Tests.Gen
             Assert.True(LotGateRun.RoundTrips(text));
             Assert.False(LotGateRun.RoundTrips("not a level text"));
             Assert.False(LotGateRun.RoundTrips(text + "\nextra=1"));
+        }
+
+        [Fact]
+        public void The_gate_run_reads_the_slots_up_to_its_last_level_and_no_further()
+        {
+            // campaign-jam's slot 62 is its first reject, so its first 63 levels take slots 0 to 63.
+            int read = 0;
+            IEnumerable<PackSlot> Counted()
+            {
+                foreach (PackSlot slot in LotGateRun.Slots(Campaign, Plans.Golden))
+                {
+                    read++;
+                    yield return slot;
+                }
+            }
+
+            ReadOnlyArray<PackSlot> slots = LotGateRun.UntilBuilt(Counted(), 63);
+
+            Assert.Equal(64, slots.Count);
+            Assert.Equal(64, read);
+            Assert.Equal(Enumerable.Range(0, 64), slots.Select(slot => slot.Slot.Value));
+            Assert.Equal(63, slots.Count(slot => slot.Result is BuildResult.Built));
+            Assert.IsType<BuildResult.Rejected>(slots[62].Result);
+        }
+
+        [Fact]
+        public void A_run_over_a_plan_that_ends_first_stops_at_the_plans_last_slot()
+        {
+            // A three-slot plan of the golden plan's first board (P10): asked for ten levels, the run reads its three slots.
+            var board = new LotSlotPlan(Plans.Golden.For(new LevelIndex(0)).Plain, Option.None<CoverPlan>(), LotGates.None);
+            var plan = new LotContentPlan(new GeneratorVersion(9), 20, ReadOnlyArray.Of(new LotSegment(Option.Some(3), ReadOnlyArray.Of(board))));
+
+            ReadOnlyArray<PackSlot> slots = LotGateRun.Build(Campaign, plan, 10);
+
+            Assert.Equal(new[] { 0, 1, 2 }, slots.Select(slot => slot.Slot.Value));
+        }
+
+        [Fact]
+        public void A_run_that_builds_too_few_levels_stops_after_two_slots_a_level()
+        {
+            var rejected = new PackSlot(new LevelIndex(0), new BuildResult.Rejected(BuildFailure.PlainRejected));
+
+            Assert.Equal(10, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 1_000), 5).Count);
+            Assert.Equal(3, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), 5).Count);
+            Assert.Empty(LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), -1));
+
+            // The cap of two slots a level does not overflow for the largest count.
+            Assert.Equal(3, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), int.MaxValue).Count);
+        }
+
+        [Fact]
+        public void Each_fault_alone_fails_the_gate_run()
+        {
+            var clean = new GateRun(Campaign, 10, 10, 2, 0, 0, 0, 0, 0, 0, new BuildBudgets(10, 0, ClueChecks.None, 0));
+            GateRun[] faulty =
+            {
+                clean with { LoaderRejects = 1 },
+                clean with { Multiple = 1 },
+                clean with { OtherUniqueness = 1 },
+                clean with { WrongAnswers = 1 },
+                clean with { LosingParPaths = 1 },
+                clean with { PeakParMismatches = 1 },
+                clean with { Budgets = clean.Budgets with { GeneratorFaults = 1 } },
+            };
+
+            Assert.True(clean.Passed);
+            Assert.All(faulty, run => Assert.False(run.Passed));
         }
 
         [Fact]

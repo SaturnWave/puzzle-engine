@@ -41,8 +41,20 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(samples.Count + 2, rows.Length);
             BenchSample first = samples[0];
             Assert.Equal(
-                string.Join(",", first.Level.Value, "peakPar", "Found", "0", Number(first.Nodes.Value), Number(first.LargestSolve.Value), Number(first.Solves), string.Empty, string.Empty),
+                string.Join(",", first.Level.Value, "peakPar", "Found", "0", Number(first.Nodes.Value), Number(first.LargestSolve.Value), Number(first.Solves), string.Empty, string.Empty, string.Empty),
                 rows[1]);
+        }
+
+        [Fact]
+        public void Every_answer_has_its_fixed_name_in_the_samples_file()
+        {
+            Assert.Equal(
+                new[]
+                {
+                    "Found", "Unsolvable", "BudgetExceeded", "Graded", "NeedsGuess", "Unique", "Multiple", "Contradiction", "Yes", "No",
+                    "SpareUnavailable", "Unknown", "Winnable", "NotWinnable", "Capacity", "Deduction",
+                },
+                Enum.GetValues<BenchAnswer>().Select(LotBenchFiles.NameOf));
         }
 
         [Fact]
@@ -60,7 +72,8 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal(LotBenchFiles.Csv(samples), File.ReadAllText(Path.Combine(_folder, LotBenchFiles.SamplesFileName), Encoding.UTF8));
             string[] rows = LotBenchFiles.Csv(samples).Split('\n');
-            Assert.EndsWith("," + BotNames.Of(fails[0].Profile.Id) + "," + Number(fails[0].Run), rows[1], StringComparison.Ordinal);
+            Assert.EndsWith("," + BotNames.Of(fails[0].Profile.Id) + "," + Number(fails[0].Run) + "," + LotBenchFiles.RecordFileName(fails[0]), rows[1], StringComparison.Ordinal);
+            Assert.All(rows.Skip(1).Where(row => row.Length > 0), row => Assert.True(File.Exists(Path.Combine(_folder, row.Split(',')[^1])), "No record file for: " + row));
             Assert.Equal(fails.Count, Directory.GetFiles(_folder, "*.pc-record.json").Length);
             Assert.Equal(fails.Select(fail => fail.Level.Id).Distinct().Count(), Directory.GetFiles(_folder, "*.pc-lot").Length);
             foreach (BenchFail fail in fails)
@@ -75,7 +88,9 @@ namespace PuzzleCore.Tests.Gen
 
                 Assert.Equal((LotBenchPlan.Pack, fail.Level.Id), (record.Level.Pack, record.Level.Level));
                 Assert.IsType<Outcome.Failed>(Assert.IsType<ReplayVerdict.Valid>(report.Verdict).Outcome);
-                Assert.StartsWith(fail.Level.Id.Value + "." + fail.Profile.Name.ToLowerInvariant() + "-", LotBenchFiles.RecordFileName(fail), StringComparison.Ordinal);
+                Assert.Equal(
+                    fail.Level.Id.Value + "." + fail.Profile.Name.ToLowerInvariant() + "-" + fail.Run.ToString("000", System.Globalization.CultureInfo.InvariantCulture) + ".pc-record.json",
+                    LotBenchFiles.RecordFileName(fail));
             }
         }
 
