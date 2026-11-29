@@ -1,0 +1,8 @@
+{
+  "name": "com.saturnwave.shared-client",
+  "version": "0.1.0",
+  "displayName": "Shared Client",
+  "description": "The puzzle games' shared client logic: the game-session and UTC-day counters that the fail offer reads. Each game styles its own screens.",
+  "unity": "6000.3",
+  "unityRelease": "29f1"
+}

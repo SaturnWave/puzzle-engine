@@ -1,0 +1,44 @@
+# The engine's checks on every push (Q87): the solution built with warnings as errors, every test under each hostile
+# culture, the Release build that the games stage, and the playtest, which is not in the solution. Unity is not needed.
+# Both sessions merge by fast-forward and push their branches, so a push covers every change. The actions are pinned to
+# the commits of their release tags.
+name: Engine checks
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Build and test under ${{ matrix.culture }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        culture: [tr-TR, sv-SE]
+    env:
+      PUZZLE_TEST_CULTURE: ${{ matrix.culture }}
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up the SDK that global.json pins
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build the solution
+        run: dotnet build PuzzleEngine.sln -nologo
+      - name: Test under ${{ matrix.culture }}
+        run: dotnet test PuzzleEngine.sln --no-build -nologo
+      - name: Build the solution in Release, as the games stage it
+        run: dotnet build PuzzleEngine.sln -c Release -nologo
+      - name: Build the playtest
+        run: dotnet build clients/Playtest -nologo
