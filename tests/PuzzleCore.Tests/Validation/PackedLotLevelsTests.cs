@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using PuzzleCore.Gen;
 using PuzzleCore.Jam;
 using PuzzleCore.Packs;
 using PuzzleCore.Play;
@@ -17,8 +18,9 @@ using static PuzzleCore.Tests.Validation.ValidationRecords;
 namespace PuzzleCore.Tests.Validation
 {
     /// <summary>
-    /// The embedded-pack source (P7) over the written campaign pack, packs/jam: campaign-jam slots 0-99, of which the
-    /// plain generator rejected 62 and 92. The presentation file and build report beside it list the same slots.
+    /// The embedded-pack source (P7) over the written campaign pack, packs/jam: campaign-jam's slots under the campaign's
+    /// plan (P10), less the slots the builder rejected, which the build report beside it lists. The presentation file
+    /// beside it lists the same levels.
     /// </summary>
     public sealed class PackedLotLevelsTests
     {
@@ -30,7 +32,7 @@ namespace PuzzleCore.Tests.Validation
         public void The_validator_finds_every_level_of_the_written_campaign_pack()
         {
             var validator = new LotReplayValidator(new PackedLotLevels(Loaded.Value));
-            Assert.Equal(98, Loaded.Value.Levels.Count);
+            Assert.Equal(CampaignLength() - RejectedSlots().Length, Loaded.Value.Levels.Count);
             foreach (PackedLot level in Loaded.Value.Levels)
             {
                 var rules = new JamRules(level.Lot);
@@ -46,12 +48,12 @@ namespace PuzzleCore.Tests.Validation
         [Fact]
         public void The_written_campaign_pack_carries_the_engine_s_versions()
         {
-            // A generator version bump (which the golden pack pin asks for when content changes) needs packs/jam rebuilt
-            // with "gen campaign-jam 100".
+            // A new generator version of the campaign's plan needs packs/jam rebuilt with
+            // "gen campaign-jam <its length> <outDir> --plan packs/jam/campaign-jam.plan.json".
             PackFile file = Campaign.Value;
 
             Assert.Equal(
-                (Plans.Golden.GeneratorVersion, LotText.RulesVersion, PackVersion.First),
+                (Plans.Campaign.GeneratorVersion, LotText.RulesVersion, PackVersion.First),
                 (file.GeneratorVersion, file.RulesVersion, file.PackVersion));
             Assert.Empty(file.Retired);
         }
@@ -61,8 +63,9 @@ namespace PuzzleCore.Tests.Validation
         {
             var source = new PackedLotLevels(Loaded.Value);
 
-            Assert.False(source.Find(CampaignJam, IdOf(CampaignJam, 62)).HasValue);
-            Assert.False(source.Find(CampaignJam, IdOf(CampaignJam, 100)).HasValue);
+            Assert.NotEmpty(RejectedSlots());
+            Assert.False(source.Find(CampaignJam, IdOf(CampaignJam, RejectedSlots()[0])).HasValue);
+            Assert.False(source.Find(CampaignJam, IdOf(CampaignJam, CampaignLength())).HasValue);
             Assert.False(source.Find(CampaignJam, LevelId.Parse("six-by-six").Or(default)).HasValue);
             Assert.False(source.Find(PackId.Parse("golden-gen").Or(default), IdOf(CampaignJam, 0)).HasValue);
         }
@@ -95,13 +98,23 @@ namespace PuzzleCore.Tests.Validation
             Assert.Equal(
                 Campaign.Value.Levels.Select(level => (level.Level, level.Slot, level.Fingerprint)),
                 presentation.Levels.Select(level => (level.Level, level.Slot, level.Fingerprint)));
-            Assert.Equal(new[] { "62", "92" }, report.Skip(1).Select(line => line.Split(',')[1]));
+            Assert.Equal(LotBuildReport.Header, report[0]);
             Assert.Equal(
-                Enumerable.Range(0, 100).Where(slot => slot != 62 && slot != 92),
+                Enumerable.Range(0, CampaignLength()).Where(slot => !RejectedSlots().Contains(slot)),
                 Campaign.Value.Levels.Select(level => level.Slot.Value));
         }
 
         private static string Committed(string file) => File.ReadAllText(RepositoryLayout.FullPath("packs/jam/" + file));
+
+        private static int CampaignLength() => Plans.Campaign.Length.TryGet(out int length)
+            ? length
+            : throw new InvalidOperationException("The campaign's plan runs on without end.");
+
+        /// <summary>The slots the build report beside the pack lists, in its order.</summary>
+        private static int[] RejectedSlots() => Committed("campaign-jam.build.csv").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Skip(1)
+            .Select(line => int.Parse(line.Split(',')[1], NumberStyles.None, CultureInfo.InvariantCulture))
+            .ToArray();
 
         private static LevelId IdOf(PackId pack, int slot) => LevelId.For(pack, new LevelIndex(slot)).TryGet(out LevelId id)
             ? id

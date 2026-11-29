@@ -1,0 +1,164 @@
+{
+  "format": "pc-lot-plan",
+  "formatVersion": 1,
+  "generatorVersion": 2,
+  "triesPerSlot": 60,
+  "boards": [
+    {"name": "teach-five", "width": 5, "height": 5, "colours": 3, "sets": 3, "bays": 5, "minSlack": 2, "maxSlack": 2, "vanShare": 0, "pillars": 0, "minBlocked": 300},
+    {"name": "teach-five-one", "width": 5, "height": 5, "colours": 3, "sets": 3, "bays": 5, "minSlack": 1, "maxSlack": 1, "vanShare": 0, "pillars": 0, "minBlocked": 300},
+    {"name": "teach-six", "width": 6, "height": 6, "colours": 3, "sets": 4, "bays": 5, "minSlack": 1, "maxSlack": 1, "vanShare": 150, "pillars": 1, "minBlocked": 400},
+    {"name": "teach-five-four", "width": 5, "height": 5, "colours": 3, "sets": 3, "bays": 4, "minSlack": 1, "maxSlack": 1, "vanShare": 0, "pillars": 0, "minBlocked": 300},
+    {"name": "six-normal", "width": 6, "height": 6, "colours": 3, "sets": 4, "bays": 4, "minSlack": 1, "maxSlack": 1, "vanShare": 150, "pillars": 1, "minBlocked": 400},
+    {"name": "six-hard", "width": 6, "height": 6, "colours": 3, "sets": 4, "bays": 4, "minSlack": 0, "maxSlack": 0, "vanShare": 150, "pillars": 1, "minBlocked": 400},
+    {"name": "seven-easy", "width": 7, "height": 7, "colours": 4, "sets": 5, "bays": 5, "minSlack": 2, "maxSlack": 2, "vanShare": 200, "pillars": 2, "minBlocked": 500},
+    {"name": "seven-normal", "width": 7, "height": 7, "colours": 4, "sets": 5, "bays": 5, "minSlack": 1, "maxSlack": 1, "vanShare": 200, "pillars": 2, "minBlocked": 500},
+    {"name": "seven-hard", "width": 7, "height": 7, "colours": 4, "sets": 5, "bays": 4, "minSlack": 1, "maxSlack": 1, "vanShare": 200, "pillars": 2, "minBlocked": 500},
+    {"name": "eight-easy", "width": 8, "height": 8, "colours": 5, "sets": 7, "bays": 6, "minSlack": 3, "maxSlack": 3, "vanShare": 250, "pillars": 3, "minBlocked": 450},
+    {"name": "eight-normal", "width": 8, "height": 8, "colours": 5, "sets": 7, "bays": 6, "minSlack": 2, "maxSlack": 2, "vanShare": 250, "pillars": 3, "minBlocked": 450},
+    {"name": "eight-hard", "width": 8, "height": 8, "colours": 5, "sets": 7, "bays": 5, "minSlack": 1, "maxSlack": 1, "vanShare": 250, "pillars": 3, "minBlocked": 450},
+    {"name": "eight-very-hard", "width": 8, "height": 8, "colours": 5, "sets": 7, "bays": 4, "minSlack": 1, "maxSlack": 1, "vanShare": 250, "pillars": 3, "minBlocked": 450},
+    {"name": "eight-full", "width": 8, "height": 8, "colours": 6, "sets": 8, "bays": 5, "minSlack": 1, "maxSlack": 1, "vanShare": 250, "pillars": 3, "minBlocked": 450},
+    {"name": "eight-peak", "width": 8, "height": 8, "colours": 5, "sets": 7, "bays": 4, "minSlack": 0, "maxSlack": 0, "vanShare": 250, "pillars": 3, "minBlocked": 450}
+  ],
+  "segments": [
+    {
+      "slots": 2,
+      "cycle": [
+        {"board": "teach-five", "gates": {"planner1AtLeast": 800}}
+      ]
+    },
+    {
+      "slots": 1,
+      "cycle": [
+        {"board": "teach-five-one", "gates": {"planner1AtLeast": 800}}
+      ]
+    },
+    {
+      "slots": 1,
+      "cycle": [
+        {"board": "teach-six", "gates": {"greedyAtMost": 900, "planner1AtLeast": 700}}
+      ]
+    },
+    {
+      "slots": 1,
+      "cycle": [
+        {"board": "teach-five-four", "gates": {"greedyAtMost": 900, "planner1AtLeast": 700}}
+      ]
+    },
+    {
+      "slots": 1,
+      "cycle": [
+        {"board": "six-normal", "gates": {"greedyAtMost": 900, "planner1AtLeast": 700}}
+      ]
+    },
+    {
+      "slots": 4,
+      "cycle": [
+        {"board": "seven-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "six-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "seven-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "seven-normal", "covers": {"count": 2, "rung": "D1", "tags": ["Not"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}}
+      ]
+    },
+    {
+      "slots": 10,
+      "cycle": [
+        {"board": "seven-easy", "gates": {"planner3AtLeast": 880}},
+        {"board": "seven-normal", "covers": {"count": 2, "rung": "D1", "tags": ["Not"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "seven-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "six-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "seven-easy", "covers": {"count": 2, "rung": "D1", "tags": ["Not"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "seven-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "seven-normal", "covers": {"count": 2, "rung": "D1", "tags": ["Not", "Ahead"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "seven-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "six-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "six-hard", "gates": {"greedyAtMost": 400, "planner3AtLeast": 420, "planner3AtMost": 800}}
+      ]
+    },
+    {
+      "slots": 10,
+      "cycle": [
+        {"board": "seven-easy", "gates": {"planner3AtLeast": 880}},
+        {"board": "seven-normal", "covers": {"count": 2, "rung": "D1", "tags": ["Not", "Ahead"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "seven-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "seven-easy", "covers": {"count": 3, "rung": "D1", "tags": ["Not", "Ahead"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "seven-normal", "covers": {"count": 3, "rung": "D2", "tags": ["Not", "Ahead"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "seven-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "six-hard", "gates": {"greedyAtMost": 400, "planner3AtLeast": 420, "planner3AtMost": 800}}
+      ]
+    },
+    {
+      "slots": 10,
+      "cycle": [
+        {"board": "eight-easy", "gates": {"planner3AtLeast": 880}},
+        {"board": "eight-normal", "covers": {"count": 3, "rung": "D1", "tags": ["Not", "Ahead"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "seven-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-easy", "covers": {"count": 3, "rung": "D2", "tags": ["Not", "Ahead"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "covers": {"count": 3, "rung": "D2", "tags": ["Not", "Ahead"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "seven-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-very-hard", "gates": {"greedyAtMost": 400, "planner3AtLeast": 420, "planner3AtMost": 800}}
+      ]
+    },
+    {
+      "slots": 30,
+      "cycle": [
+        {"board": "eight-easy", "gates": {"planner3AtLeast": 880}},
+        {"board": "eight-normal", "covers": {"count": 3, "rung": "D2", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-easy", "covers": {"count": 3, "rung": "D1", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "covers": {"count": 4, "rung": "D2", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "seven-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-very-hard", "gates": {"greedyAtMost": 400, "planner3AtLeast": 420, "planner3AtMost": 800}}
+      ]
+    },
+    {
+      "slots": 30,
+      "cycle": [
+        {"board": "eight-easy", "gates": {"planner3AtLeast": 880}},
+        {"board": "eight-normal", "covers": {"count": 4, "rung": "D3", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-easy", "covers": {"count": 3, "rung": "D2", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "covers": {"count": 4, "rung": "D2", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-full", "gates": {"greedyAtMost": 400, "planner3AtLeast": 420, "planner3AtMost": 800}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-peak", "gates": {"greedyAtMost": 250, "planner3AtLeast": 280, "planner3AtMost": 650}}
+      ]
+    },
+    {
+      "slots": 400,
+      "cycle": [
+        {"board": "eight-easy", "gates": {"planner3AtLeast": 880}},
+        {"board": "eight-normal", "covers": {"count": 4, "rung": "D3", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-easy", "covers": {"count": 4, "rung": "D2", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-full", "gates": {"greedyAtMost": 400, "planner3AtLeast": 420, "planner3AtMost": 800}},
+        {"board": "eight-normal", "covers": {"count": 5, "rung": "D3", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "seven-normal", "covers": {"count": 3, "rung": "D1", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-peak", "gates": {"greedyAtMost": 250, "planner3AtLeast": 280, "planner3AtMost": 650}},
+        {"board": "eight-easy", "gates": {"planner3AtLeast": 880}},
+        {"board": "eight-normal", "covers": {"count": 4, "rung": "D2", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-easy", "covers": {"count": 5, "rung": "D3", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-full", "gates": {"greedyAtMost": 400, "planner3AtLeast": 420, "planner3AtMost": 800}},
+        {"board": "eight-normal", "covers": {"count": 3, "rung": "D2", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
+        {"board": "eight-hard", "gates": {"greedyAtMost": 550, "planner3AtLeast": 600, "planner3AtMost": 900}},
+        {"board": "eight-normal", "gates": {"greedyAtMost": 750, "planner3AtLeast": 750}},
+        {"board": "eight-very-hard", "gates": {"greedyAtMost": 400, "planner3AtLeast": 420, "planner3AtMost": 800}}
+      ]
+    }
+  ]
+}

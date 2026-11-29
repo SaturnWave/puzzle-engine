@@ -61,11 +61,14 @@ namespace PuzzleCore.Tests.Jam
         }
 
         [Fact]
-        public void The_generators_budgets_belong_to_generator_version_1()
+        public void The_generators_budgets_belong_to_the_plans_generator_versions()
         {
-            // TC16: a budget that changes generated levels bumps generatorVersion, and a pin it moves is re-pinned only
-            // with the user's approval. Change these together, or not at all.
-            Assert.Equal((1, 200_000, 200_000), (Plans.Golden.GeneratorVersion.Value, LotBudgets.PeakPar.Nodes, LotBudgets.Clues.Nodes));
+            // TC16: a budget that changes generated levels gives every plan a new generatorVersion (P10: the golden plan's
+            // and the campaign's), and a pin it moves is re-pinned only with the user's approval. Change these together, or
+            // not at all.
+            Assert.Equal(
+                (1, 2, 200_000, 200_000),
+                (Plans.Golden.GeneratorVersion.Value, Plans.Campaign.GeneratorVersion.Value, LotBudgets.PeakPar.Nodes, LotBudgets.Clues.Nodes));
         }
 
         [Fact]

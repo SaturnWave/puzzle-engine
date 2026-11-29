@@ -149,9 +149,11 @@ public interface ILevelGenerator<TLevel>   // not in code yet: a shared shape fo
     // At most 20 tries per slot, on the schedule pinned by the golden packs.
 // In code today, Jam's generator is static: LotGenerator.Generate(PackId, LevelIndex, LotPlan[, NoveltyWindow]),
 // seeded from Seed.ForPack, with fixed 200,000-node budgets (LotCoverer too). It returns Generated(GeneratedLot)
-// | Rejected(one TryFailure per try). GeneratorVersion is in PuzzleCore.Packs (P7); Jam stamps
-// LotPackBuilder.GeneratorVersion. Since P9 a GeneratedLot also names why each try before it failed, and a BuildResult
-// carries its failed plain tries and the coverer's clue checks (ClueChecks), for the bench to count what the budgets lose.
+// | Rejected(one TryFailure per try). GeneratorVersion is in PuzzleCore.Packs (P7). Since P9 a GeneratedLot also names
+// why each try before it failed, and a BuildResult carries its failed plain tries and the coverer's clue checks
+// (ClueChecks), for the bench to count what the budgets lose. Since P10 Jam's slots come from a content plan read as data
+// (LotContentPlan, a pc-lot-plan file read by LotPlanJson: boards, segments of slots, covers with their tag families,
+// bot gates, tries per slot), and a pack carries its plan's generator version; the golden plan is version 1.
 
 public abstract record SolveResult<TMove> { private SolveResult() { }
     public sealed record Solved(ReadOnlyArray<TMove> Path) : SolveResult<TMove>;  // Path.Length = Par
