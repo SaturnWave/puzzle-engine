@@ -1,7 +1,7 @@
 {
   "format": "pc-lot-plan",
   "formatVersion": 1,
-  "generatorVersion": 2,
+  "generatorVersion": 3,
   "triesPerSlot": 60,
   "boards": [
     {"name": "teach-five", "width": 5, "height": 5, "colours": 3, "sets": 3, "bays": 5, "minSlack": 2, "maxSlack": 2, "vanShare": 0, "pillars": 0, "minBlocked": 300},
@@ -151,7 +151,7 @@
       ]
     },
     {
-      "slots": 400,
+      "slots": 1000,
       "cycle": [
         {"board": "eight-easy", "gates": {"planner3AtLeast": 880}},
         {"board": "eight-normal", "covers": {"count": 4, "rung": "D3", "tags": ["Not", "Ahead", "Touch"]}, "gates": {"greedyAtMost": 700, "planner3AtLeast": 500}},
