@@ -96,6 +96,58 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
+        public void The_gate_run_reads_the_slots_up_to_its_last_level_and_no_further()
+        {
+            // campaign-jam's slot 62 is its first reject, so its first 63 levels take slots 0 to 63.
+            int read = 0;
+            IEnumerable<PackSlot> Counted()
+            {
+                foreach (PackSlot slot in LotGateRun.Slots(Campaign))
+                {
+                    read++;
+                    yield return slot;
+                }
+            }
+
+            ReadOnlyArray<PackSlot> slots = LotGateRun.UntilBuilt(Counted(), 63);
+
+            Assert.Equal(64, slots.Count);
+            Assert.Equal(64, read);
+            Assert.Equal(Enumerable.Range(0, 64), slots.Select(slot => slot.Slot.Value));
+            Assert.Equal(63, slots.Count(slot => slot.Result is BuildResult.Built));
+            Assert.IsType<BuildResult.Rejected>(slots[62].Result);
+        }
+
+        [Fact]
+        public void A_run_that_builds_too_few_levels_stops_after_two_slots_a_level()
+        {
+            var rejected = new PackSlot(new LevelIndex(0), new BuildResult.Rejected(BuildFailure.PlainRejected));
+
+            Assert.Equal(LotGateRun.MaxSlotsPerLevel * 5, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 1_000), 5).Count);
+            Assert.Equal(3, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), 5).Count);
+            Assert.Empty(LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), 0));
+        }
+
+        [Fact]
+        public void Each_fault_alone_fails_the_gate_run()
+        {
+            var clean = new GateRun(Campaign, 10, 10, 2, 0, 0, 0, 0, 0, 0, new BuildBudgets(10, 0, ClueChecks.None, 0));
+            GateRun[] faulty =
+            {
+                clean with { LoaderRejects = 1 },
+                clean with { Multiple = 1 },
+                clean with { OtherUniqueness = 1 },
+                clean with { WrongAnswers = 1 },
+                clean with { LosingParPaths = 1 },
+                clean with { PeakParMismatches = 1 },
+                clean with { Budgets = clean.Budgets with { GeneratorFaults = 1 } },
+            };
+
+            Assert.True(clean.Passed);
+            Assert.All(faulty, run => Assert.False(run.Passed));
+        }
+
+        [Fact]
         public void A_text_that_loads_but_is_not_the_canonical_text_does_not_round_trip()
         {
             // The reader takes pillars in any order and the loader keeps them as a set, so the writer puts them back ascending:

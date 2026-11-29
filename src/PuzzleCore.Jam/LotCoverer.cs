@@ -25,6 +25,14 @@ namespace PuzzleCore.Jam
     public sealed record ClueChecks(int Checks, int Overruns)
     {
         public static ClueChecks None { get; } = new(0, 0);
+
+        /// <summary>These checks and one grade more, which is an overrun when it ran out of its budget.</summary>
+        public ClueChecks Plus(DeductionGrade grade) => Counting(grade is DeductionGrade.BudgetExceeded);
+
+        /// <summary>These checks and one uniqueness check more, which is an overrun when it ran out of its budget.</summary>
+        public ClueChecks Plus(Uniqueness answer) => Counting(answer is Uniqueness.BudgetExceeded);
+
+        private ClueChecks Counting(bool ranOut) => new(Checks + 1, ranOut ? Overruns + 1 : Overruns);
     }
 
     public abstract record CoverResult
@@ -297,34 +305,23 @@ namespace PuzzleCore.Jam
         }
 
         /// <summary>The coverer's grade and uniqueness checks under its budget, counted with the ones that ran out.</summary>
+        /// <summary>Runs the coverer's checks with its budget and counts each one (<see cref="ClueChecks.Plus(DeductionGrade)"/>).</summary>
         private sealed class CheckCounter
         {
-            private int _checks;
-            private int _overruns;
-
-            public ClueChecks Total => new(_checks, _overruns);
+            public ClueChecks Total { get; private set; } = ClueChecks.None;
 
             public DeductionGrade Grade(LotClues clues)
             {
                 DeductionGrade grade = clues.Grade(CheckBudget);
-                Count(grade is DeductionGrade.BudgetExceeded);
+                Total = Total.Plus(grade);
                 return grade;
             }
 
             public Uniqueness Unique(LotClues clues)
             {
                 Uniqueness answer = UniquenessCheck.Run(clues, CheckBudget);
-                Count(answer is Uniqueness.BudgetExceeded);
+                Total = Total.Plus(answer);
                 return answer;
-            }
-
-            private void Count(bool ranOut)
-            {
-                _checks++;
-                if (ranOut)
-                {
-                    _overruns++;
-                }
             }
         }
 

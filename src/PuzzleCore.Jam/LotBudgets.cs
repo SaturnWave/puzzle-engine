@@ -15,10 +15,11 @@ namespace PuzzleCore.Jam
         public static NodeBudget Clues { get; } = new(200_000);
 
         /// <summary>
-        /// The fail screen's near-miss solve. With the rewind-reach solve it answers within 250 ms on the mid-range reference
-        /// phone (Q45): at the content caps the bench timed a fail screen whose two solves both run out at about 10 ms on the PC
-        /// in a release build, about 100 ms on a phone assumed 10 times slower, while the bench's p99 solve is a few dozen
-        /// nodes. An overrun is Unknown, which the fail offer never sells.
+        /// The fail screen's near-miss solve. With the rewind-reach solve the fail screen is to answer within 250 ms for 95% of
+        /// fails on the mid-range reference phone (Q45), which P13 times. At the content caps the bench measured its p95 at
+        /// about 2 ms on a phone assumed 10 times slower than the PC (release build), and two full-level solves that run out of
+        /// these 10,000 nodes, the most a fail screen's two solves can cost, at about 100 ms there; the p99 solve is a few
+        /// dozen nodes. An overrun is Unknown, which the fail offer never sells.
         /// </summary>
         public static NodeBudget NearMiss { get; } = new(10_000);
 
@@ -27,7 +28,9 @@ namespace PuzzleCore.Jam
 
         /// <summary>
         /// The fail cause's solve of each entry it checks. The cause is worked out on the phone (TC9, decided in P9 from its
-        /// measured cost), after the fail screen has answered, and logged with the fail.
+        /// measured cost), after the fail screen has answered, and logged with the fail. Its binary search ends at the first
+        /// overrun, and a fail at the caps has at most 23 moves, so it makes at most five entry solves: at most 50,000 nodes,
+        /// about 240 ms on the assumed phone, against the bench's p99 of under 200 nodes.
         /// </summary>
         public static NodeBudget FailCausePerEntry { get; } = new(10_000);
     }

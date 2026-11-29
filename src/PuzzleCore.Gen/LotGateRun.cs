@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Play;
@@ -33,11 +34,50 @@ namespace PuzzleCore.Gen
             && PeakParMismatches == 0 && Budgets.GeneratorFaults == 0;
     }
 
-    /// <summary>The engineering gate's run over a pack's first slots, as the pack holds them (P9, TC16).</summary>
+    /// <summary>The engineering gate's run over a pack's first levels, as the pack holds them (P9, TC16).</summary>
     public static class LotGateRun
     {
-        /// <summary>The pack's first slots, built in order with the novelty gate (<see cref="LotPackSequence"/>).</summary>
-        public static ReadOnlyArray<PackSlot> Build(PackId pack, int count) => LotPackSequence.First(pack, count);
+        /// <summary>
+        /// The most slots a run reads for each level it asks for. A pack that builds fewer levels than half its slots stops
+        /// there, and the bench's verdict says the run lacks levels.
+        /// </summary>
+        public const int MaxSlotsPerLevel = 2;
+
+        /// <summary>The pack's slots in order from slot 0, each built as it is read (<see cref="LotPackSequence"/>).</summary>
+        public static IEnumerable<PackSlot> Slots(PackId pack)
+        {
+            var sequence = new LotPackSequence(pack);
+            while (true)
+            {
+                yield return sequence.BuildNext();
+            }
+        }
+
+        /// <summary>
+        /// The slots in order up to the one that builds the <paramref name="levels"/>th level, rejected ones included, reading
+        /// no slot after it: the gate's 1,000-level pack. It stops early after <see cref="MaxSlotsPerLevel"/> slots a level.
+        /// </summary>
+        public static ReadOnlyArray<PackSlot> UntilBuilt(IEnumerable<PackSlot> slots, int levels)
+        {
+            if (levels < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(levels), levels, "A level count is never negative.");
+            }
+
+            var taken = new List<PackSlot>();
+            int built = 0;
+            using IEnumerator<PackSlot> next = slots.GetEnumerator();
+            while (built < levels && taken.Count < MaxSlotsPerLevel * levels && next.MoveNext())
+            {
+                taken.Add(next.Current);
+                built += next.Current.Result is BuildResult.Built ? 1 : 0;
+            }
+
+            return ReadOnlyArray.CopyOf(taken);
+        }
+
+        /// <summary>The pack's slots up to its <paramref name="levels"/>th level (<see cref="UntilBuilt"/>).</summary>
+        public static ReadOnlyArray<PackSlot> Build(PackId pack, int levels) => UntilBuilt(Slots(pack), levels);
 
         /// <summary>
         /// Checks every built level: its text loads back to the same text, a covered level's clues fix exactly one answer and

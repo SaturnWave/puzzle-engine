@@ -1,6 +1,7 @@
 using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
+using PuzzleCore.Search;
 using Xunit;
 
 namespace PuzzleCore.Tests.Jam
@@ -12,6 +13,8 @@ namespace PuzzleCore.Tests.Jam
     public sealed class LotBuildTriesTests
     {
         private static readonly PackId Campaign = PackId.Parse("campaign-jam").Or(default);
+
+        private static readonly NodeBudget Ample = new(20_000_000);
 
         [Fact]
         public void A_generated_level_names_why_each_try_before_it_failed()
@@ -76,8 +79,33 @@ namespace PuzzleCore.Tests.Jam
                 Campaign, new LevelIndex(29), Assert.IsType<CoverPlan>(LotContentPlan.CoversFor(new LevelIndex(29)).Or(default!))));
 
             Assert.Equal(cover.Checks, built.ClueChecks);
-            Assert.True(cover.Checks.Checks >= cover.Lot.Tries * 2, "Every try grades at least twice: the bare covers and the tags.");
+            Assert.True(
+                cover.Checks.Checks >= cover.Lot.Tries + 2,
+                "Every try grades its bare covers (a level without tags always loads), and the try that covers the level grades it again and checks its uniqueness.");
             Assert.True(new[] { built }.All(result => result.ClueChecks.Overruns == 0));
+        }
+
+        [Fact]
+        public void A_grade_or_a_uniqueness_check_that_runs_out_counts_as_a_check_and_as_an_overrun()
+        {
+            // A D3 slot's grade and uniqueness answer with an ample budget and run out of a one-node one.
+            LotClues clues = new[] { 64, 69, 74, 79 }
+                .Select(slot => new LotClues(Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(Campaign, new LevelIndex(slot))).Level.Level))
+                .First(candidate => candidate.GradeMeasured(Ample).Nodes.Value > 1);
+            DeductionGrade graded = clues.Grade(Ample);
+            DeductionGrade gradeRanOut = clues.Grade(new NodeBudget(1));
+            Uniqueness unique = UniquenessCheck.Run(clues, Ample);
+            Uniqueness uniquenessRanOut = UniquenessCheck.Run(clues, new NodeBudget(1));
+
+            Assert.IsType<DeductionGrade.Graded>(graded);
+            Assert.IsType<DeductionGrade.BudgetExceeded>(gradeRanOut);
+            Assert.IsType<Uniqueness.Unique>(unique);
+            Assert.IsType<Uniqueness.BudgetExceeded>(uniquenessRanOut);
+            Assert.Equal(new ClueChecks(1, 0), ClueChecks.None.Plus(graded));
+            Assert.Equal(new ClueChecks(1, 1), ClueChecks.None.Plus(gradeRanOut));
+            Assert.Equal(new ClueChecks(1, 0), ClueChecks.None.Plus(unique));
+            Assert.Equal(new ClueChecks(1, 1), ClueChecks.None.Plus(uniquenessRanOut));
+            Assert.Equal(new ClueChecks(4, 2), ClueChecks.None.Plus(graded).Plus(gradeRanOut).Plus(unique).Plus(uniquenessRanOut));
         }
     }
 }

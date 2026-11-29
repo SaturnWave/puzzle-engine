@@ -4,7 +4,7 @@ namespace PuzzleCore.Cli
 {
     internal static class Program
     {
-        private const string Usage = "usage:\n  PuzzleCore.Cli demo\n  PuzzleCore.Cli replay <level.pc-lot> <record.json>\n  PuzzleCore.Cli validate [--pack <pack.json>]... <record.json>...\n  PuzzleCore.Cli gen <packId> <count> [outDir]\n  PuzzleCore.Cli sim <packId> <count> [outDir]\n  PuzzleCore.Cli rungs <packPrefix> <packCount> <slotCount>\n  PuzzleCore.Cli bench <benchCount> <gateCount> [outDir]\n";
+        private const string Usage = "usage:\n  PuzzleCore.Cli demo\n  PuzzleCore.Cli replay <level.pc-lot> <record.json>\n  PuzzleCore.Cli validate [--pack <pack.json>]... <record.json>...\n  PuzzleCore.Cli gen <packId> <count> [outDir]\n  PuzzleCore.Cli sim <packId> <count> [outDir]\n  PuzzleCore.Cli rungs <packPrefix> <packCount> <slotCount>\n  PuzzleCore.Cli bench <benchCount> <gateLevels> [outDir]\n";
 
         private static int Main(string[] arguments)
         {

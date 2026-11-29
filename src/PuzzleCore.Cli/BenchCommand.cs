@@ -12,19 +12,20 @@ using PuzzleCore.Randomness;
 namespace PuzzleCore.Cli
 {
     /// <summary>
-    /// "bench &lt;benchCount&gt; &lt;gateCount&gt; [outDir]" (P9, TC16): measures the first benchCount slots of the bench
+    /// "bench &lt;benchCount&gt; &lt;gateLevels&gt; [outDir]" (P9, TC16): measures the first benchCount slots of the bench
     /// pack (<see cref="LotBench"/>), times the fail screen at each fail position and with both its solves run out, runs the
-    /// engineering gate's check of campaign-jam's first gateCount slots (<see cref="LotGateRun"/>), and prints
-    /// <see cref="BenchVerdict"/>'s judgement. With outDir it writes <see cref="LotBenchFiles"/>' files, creating the folder
-    /// first so a bad path fails at once. Exit code 0 when the gate passes, 1 when it fails or the run is too small to judge
-    /// it, 2 on bad arguments or an output folder it cannot make or write. Only the times vary between runs.
+    /// engineering gate's check of campaign-jam's first gateLevels levels (<see cref="LotGateRun"/>), timing each slot's
+    /// build for the greybox estimate, and prints <see cref="BenchVerdict"/>'s judgement. With outDir it writes
+    /// <see cref="LotBenchFiles"/>' files, creating the folder first so a bad path fails at once. Exit code 0 when the gate
+    /// passes, 1 when it fails or the run is too small to judge it, 2 on bad arguments or an output folder it cannot make or
+    /// write. Only the times vary between runs; each fail screen and each overrun is timed as the fastest of
+    /// <see cref="TimingRuns"/> runs after one that warms it, so a stall on the PC does not count as the phone's time.
     /// </summary>
     internal static class BenchCommand
     {
-        /// <summary>The greybox pack: 40 covered and 40 plain levels (Q31).</summary>
-        private const int GreyboxLevels = 80;
+        private const int TimingRuns = 3;
 
-        private const string Usage = "usage: bench <benchCount> <gateCount> [outDir]\n";
+        private const string Usage = "usage: bench <benchCount> <gateLevels> [outDir]\n";
 
 #if DEBUG
         private const string BuildKind = "debug";
@@ -38,7 +39,7 @@ namespace PuzzleCore.Cli
 
         public static int Run(string benchText, string gateText, string? outDirectory, TextWriter output)
         {
-            if (!TryCount(benchText, out int benchCount) || !TryCount(gateText, out int gateCount))
+            if (!TryCount(benchText, out int benchCount) || !TryCount(gateText, out int gateLevels))
             {
                 output.Write(Usage);
                 return 2;
@@ -75,24 +76,26 @@ namespace PuzzleCore.Cli
 
             ReadOnlyArray<long> screen = ScreenTimes(fails, withCause: false);
             ReadOnlyArray<long> withCause = ScreenTimes(fails, withCause: true);
-            Option<long> worst = WorstScreen(build.Levels);
+            Option<long> worst = BenchVerdict.WorstScreenMicroseconds(
+                OverrunTicks(LotBench.OverrunsOf(build.Levels, LotBudgets.NearMiss)),
+                OverrunTicks(LotBench.OverrunsOf(build.Levels, LotBudgets.RewindReach)));
             output.Write(ScreenLines(screen, withCause, worst));
 
             int fallbackCases = LotBench.RewindFallbackCases(fails, LotBudgets.RewindReach);
             output.Write("rewind fallback: needed at " + Number(fallbackCases) + " of " + Number(fails.Count) + " fail positions\n");
 
-            clock.Restart();
-            ReadOnlyArray<PackSlot> slots = LotGateRun.Build(GatePack, gateCount);
-            long buildTicks = clock.Elapsed.Ticks;
+            var slotTimes = new List<TimedSlot>();
+            ReadOnlyArray<PackSlot> slots = LotGateRun.UntilBuilt(TimedBuilds(LotGateRun.Slots(GatePack), slotTimes), gateLevels);
             GateRun gate = LotGateRun.Check(GatePack, slots);
-            output.Write(GateLines(gate, buildTicks));
+            Option<GreyboxEstimate> greybox = GreyboxEstimate.Of(slotTimes);
+            output.Write(GateLines(gate, slotTimes.Sum(slot => slot.Ticks), greybox));
 
             if (outDirectory is not null && !Wrote(timed, fails, outDirectory, output))
             {
                 return 2;
             }
 
-            BenchJudgement judgement = BenchVerdict.Judge(new BenchEvidence(build, timed, fails.Count, screen, worst, fallbackCases, gate));
+            BenchJudgement judgement = BenchVerdict.Judge(new BenchEvidence(build, timed, fails.Count, screen, worst, fallbackCases, gate, greybox));
             output.Write("engineering gate: " + Verdict(judgement) + "\n");
             return judgement is BenchJudgement.Passed ? 0 : 1;
         }
@@ -112,27 +115,27 @@ namespace PuzzleCore.Cli
             return TimedSamples.Of(check, samples, clock.Elapsed.Ticks);
         }
 
-        /// <summary>
-        /// Each fail position's fail screen as the phone runs it, timed alone after a warm-up pass: the near miss and the rewind
-        /// reach with their default budgets, and with the fail cause too. Phone microseconds, in fail order.
-        /// </summary>
-        private static ReadOnlyArray<long> ScreenTimes(IReadOnlyList<BenchFail> fails, bool withCause)
+        /// <summary>The fastest of <see cref="TimingRuns"/> timed runs of the work, in ticks of 100 ns, after one run that warms it.</summary>
+        private static long FastestTicks(Action work)
         {
-            foreach (BenchFail fail in fails)
-            {
-                AnswerTheScreen(fail, withCause);
-            }
-
-            var times = new List<long>();
-            foreach (BenchFail fail in fails)
+            work();
+            long fastest = long.MaxValue;
+            for (int run = 0; run < TimingRuns; run++)
             {
                 Stopwatch clock = Stopwatch.StartNew();
-                AnswerTheScreen(fail, withCause);
-                times.Add(BenchVerdict.PhoneMicroseconds(clock.Elapsed.Ticks));
+                work();
+                fastest = Math.Min(fastest, clock.Elapsed.Ticks);
             }
 
-            return ReadOnlyArray.CopyOf(times);
+            return fastest;
         }
+
+        /// <summary>
+        /// Each fail position's fail screen as the phone runs it, timed alone: the near miss and the rewind reach with their
+        /// default budgets, and with the fail cause too. Phone microseconds, in fail order.
+        /// </summary>
+        private static ReadOnlyArray<long> ScreenTimes(IReadOnlyList<BenchFail> fails, bool withCause) =>
+            ReadOnlyArray.CopyOf(fails.Select(fail => BenchVerdict.PhoneMicroseconds(FastestTicks(() => AnswerTheScreen(fail, withCause)))));
 
         private static void AnswerTheScreen(BenchFail fail, bool withCause)
         {
@@ -146,36 +149,25 @@ namespace PuzzleCore.Cli
             }
         }
 
-        /// <summary>
-        /// A fail screen whose near-miss and rewind-reach solves both use their whole budget: the slowest overrun of each, timed
-        /// on full-level solves below PeakPar that run out of that budget. None when no such solve runs out.
-        /// </summary>
-        private static Option<long> WorstScreen(IReadOnlyList<BenchLevel> levels)
-        {
-            Option<long> nearMiss = SlowestOverrun(LotBench.OverrunsOf(levels, LotBudgets.NearMiss));
-            Option<long> rewindReach = SlowestOverrun(LotBench.OverrunsOf(levels, LotBudgets.RewindReach));
-            return nearMiss.TryGet(out long first) && rewindReach.TryGet(out long second)
-                ? Option.Some(BenchVerdict.PhoneMicroseconds(first + second))
-                : Option.None<long>();
-        }
+        /// <summary>Each overrun's full-level solve, which uses its whole budget, timed alone in ticks of 100 ns.</summary>
+        private static ReadOnlyArray<long> OverrunTicks(IReadOnlyList<BenchOverrun> overruns) =>
+            ReadOnlyArray.CopyOf(overruns.Select(overrun => FastestTicks(() => LotSolver.Solve(overrun.Level.Built.Level, overrun.Bays, overrun.Budget))));
 
-        /// <summary>The slowest of the overruns in ticks, each timed alone after a warm-up pass.</summary>
-        private static Option<long> SlowestOverrun(IReadOnlyList<BenchOverrun> overruns)
+        /// <summary>The slots as they are read, each with the time its build took.</summary>
+        private static IEnumerable<PackSlot> TimedBuilds(IEnumerable<PackSlot> slots, List<TimedSlot> times)
         {
-            foreach (BenchOverrun overrun in overruns)
-            {
-                LotSolver.Solve(overrun.Level.Built.Level, overrun.Bays, overrun.Budget);
-            }
-
-            long slowest = -1;
-            foreach (BenchOverrun overrun in overruns)
+            using IEnumerator<PackSlot> next = slots.GetEnumerator();
+            while (true)
             {
                 Stopwatch clock = Stopwatch.StartNew();
-                LotSolver.Solve(overrun.Level.Built.Level, overrun.Bays, overrun.Budget);
-                slowest = Math.Max(slowest, clock.Elapsed.Ticks);
-            }
+                if (!next.MoveNext())
+                {
+                    yield break;
+                }
 
-            return slowest < 0 ? Option.None<long>() : Option.Some(slowest);
+                times.Add(new TimedSlot(next.Current, clock.Elapsed.Ticks));
+                yield return next.Current;
+            }
         }
 
         private static string Row(TimedSamples check)
@@ -209,13 +201,17 @@ namespace PuzzleCore.Cli
                 " ms; with both solves run out: ", worstText, " (aim: ", Number(BenchVerdict.FailScreenAimMs), " ms)\n");
         }
 
-        private static string GateLines(GateRun gate, long buildTicks)
+        private static string GateLines(GateRun gate, long buildTicks, Option<GreyboxEstimate> greybox)
         {
-            long microsecondsPerLevel = gate.Built == 0 ? 0 : buildTicks / 10 / gate.Built;
+            string greyboxText = greybox.TryGet(out GreyboxEstimate? estimate)
+                ? string.Concat(
+                    "; a covered level ", Decimal(estimate.CoveredTicksPerLevel / 10, 1000), " ms, a plain one ", Decimal(estimate.PlainTicksPerLevel / 10, 1000),
+                    " ms, so the greybox pack's ", Number(GreyboxEstimate.CoveredLevels), " + ", Number(GreyboxEstimate.PlainLevels), " levels in about ",
+                    Decimal(estimate.Ticks / 10, 1_000_000), " s")
+                : "; the greybox pack's build time is not estimated";
             return string.Concat(
-                "gate ", gate.Pack.Value, ": ", Number(gate.Slots), " slots, built ", Number(gate.Built), " (", Number(gate.Covered), " covered), ",
-                Number((int)(buildTicks / TimeSpan.TicksPerMillisecond)), " ms, ", Decimal(microsecondsPerLevel, 1000), " ms a level, the greybox pack's ",
-                Number(GreyboxLevels), " levels in ", Decimal(microsecondsPerLevel * GreyboxLevels, 1000), " ms\n",
+                "gate ", gate.Pack.Value, ": built ", Number(gate.Built), " of ", Number(gate.Slots), " slots (", Number(gate.Covered), " covered), ",
+                Number((int)(buildTicks / TimeSpan.TicksPerMillisecond)), " ms", greyboxText, "\n",
                 "loader rejects ", Number(gate.LoaderRejects), ", Multiple ", Number(gate.Multiple), ", other uniqueness answers ", Number(gate.OtherUniqueness),
                 ", wrong answers ", Number(gate.WrongAnswers), ", par paths that do not win ", Number(gate.LosingParPaths),
                 ", PeakPar mismatches ", Number(gate.PeakParMismatches), "; builder: ", BudgetText(gate.Budgets), "\n");
@@ -228,8 +224,8 @@ namespace PuzzleCore.Cli
         private static string Verdict(BenchJudgement judgement) => judgement switch
         {
             BenchJudgement.Passed => "passed",
-            BenchJudgement.Failed failed => "failed: " + string.Join("; ", failed.Reasons),
-            BenchJudgement.NotJudged lacking => "not judged: " + string.Join("; ", lacking.Reasons),
+            BenchJudgement.Failed failed => "failed: " + string.Join("; ", failed.Reasons.Select(reason => reason.Text)),
+            BenchJudgement.NotJudged lacking => "not judged: " + string.Join("; ", lacking.Reasons.Select(reason => reason.Text)),
             _ => throw new ArgumentOutOfRangeException(nameof(judgement), "Unknown judgement."),
         };
 

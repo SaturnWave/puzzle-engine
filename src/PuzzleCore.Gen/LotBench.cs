@@ -302,7 +302,8 @@ namespace PuzzleCore.Gen
         private static BenchSample Single(LevelId level, BenchCheck check, BenchAnswer answer, NodeCount nodes) =>
             new(level, check, answer, nodes, nodes, 1, Option.None<BenchRun>());
 
-        private static BenchAnswer AnswerOf(PeakParResult result) => result switch
+        /// <summary>The bench's answer for each kind of result a check gives; a budget that runs out is BudgetExceeded or Unknown.</summary>
+        public static BenchAnswer AnswerOf(PeakParResult result) => result switch
         {
             PeakParResult.Found => BenchAnswer.Found,
             PeakParResult.Unsolvable => BenchAnswer.Unsolvable,
@@ -310,7 +311,7 @@ namespace PuzzleCore.Gen
             _ => throw new ArgumentOutOfRangeException(nameof(result), "Unknown PeakPar result."),
         };
 
-        private static BenchAnswer AnswerOf(DeductionGrade grade) => grade switch
+        public static BenchAnswer AnswerOf(DeductionGrade grade) => grade switch
         {
             DeductionGrade.Graded => BenchAnswer.Graded,
             DeductionGrade.NeedsGuess => BenchAnswer.NeedsGuess,
@@ -318,7 +319,7 @@ namespace PuzzleCore.Gen
             _ => throw new ArgumentOutOfRangeException(nameof(grade), "Unknown deduction grade."),
         };
 
-        private static BenchAnswer AnswerOf(Uniqueness answer) => answer switch
+        public static BenchAnswer AnswerOf(Uniqueness answer) => answer switch
         {
             Uniqueness.Unique => BenchAnswer.Unique,
             Uniqueness.Multiple => BenchAnswer.Multiple,
@@ -327,7 +328,7 @@ namespace PuzzleCore.Gen
             _ => throw new ArgumentOutOfRangeException(nameof(answer), "Unknown uniqueness answer."),
         };
 
-        private static BenchAnswer AnswerOf(NearMiss answer) => answer switch
+        public static BenchAnswer AnswerOf(NearMiss answer) => answer switch
         {
             NearMiss.Yes => BenchAnswer.Yes,
             NearMiss.No => BenchAnswer.No,
@@ -336,7 +337,7 @@ namespace PuzzleCore.Gen
             _ => throw new ArgumentOutOfRangeException(nameof(answer), "Unknown near miss."),
         };
 
-        private static BenchAnswer AnswerOf(RewindReach answer) => answer switch
+        public static BenchAnswer AnswerOf(RewindReach answer) => answer switch
         {
             RewindReach.Winnable => BenchAnswer.Winnable,
             RewindReach.NotWinnable => BenchAnswer.NotWinnable,
@@ -344,7 +345,7 @@ namespace PuzzleCore.Gen
             _ => throw new ArgumentOutOfRangeException(nameof(answer), answer, "Unknown rewind reach."),
         };
 
-        private static BenchAnswer AnswerOf(FailCause answer) => answer switch
+        public static BenchAnswer AnswerOf(FailCause answer) => answer switch
         {
             FailCause.Capacity => BenchAnswer.Capacity,
             FailCause.Deduction => BenchAnswer.Deduction,
