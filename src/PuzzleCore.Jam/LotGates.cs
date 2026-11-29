@@ -76,8 +76,6 @@ namespace PuzzleCore.Jam
         /// <summary>The top of the reference band: Planner3 may win at most this often.</summary>
         public Option<PerMille> Planner3AtMost { get; }
 
-        public bool IsNone => !GreedyAtMost.HasValue && !Planner1AtLeast.HasValue && !Planner3AtLeast.HasValue && !Planner3AtMost.HasValue;
-
         /// <summary>
         /// The first limit the level breaks, or None when it keeps them all. The cheapest bot goes first (Greedy, then
         /// Planner1, then Planner3), and a bot plays only when a limit asks for it and no earlier limit is broken, so a slot

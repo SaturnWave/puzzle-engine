@@ -26,7 +26,6 @@ namespace PuzzleCore.Tests.Jam
             var bots = new ScriptedBots();
 
             Assert.Equal(Option.None<TryFailure>(), LotGates.None.FirstFailure(bots, Pack, Slot, AnyLevel()));
-            Assert.True(LotGates.None.IsNone);
             Assert.Empty(bots.Asked);
         }
 
@@ -107,7 +106,7 @@ namespace PuzzleCore.Tests.Jam
         public void A_band_that_ends_below_its_start_is_refused()
         {
             Assert.Equal("planner3AtMost", Assert.Throws<ArgumentException>(() => Gates(planner3AtLeast: 600, planner3AtMost: 599)).ParamName);
-            Assert.False(Gates(planner3AtLeast: 600, planner3AtMost: 600).IsNone);
+            Assert.Equal(Option.Some(new PerMille(600)), Gates(planner3AtLeast: 600, planner3AtMost: 600).Planner3AtMost);
         }
 
         [Fact]
