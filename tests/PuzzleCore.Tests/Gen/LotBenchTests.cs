@@ -10,6 +10,7 @@ using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Jam;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -176,6 +177,34 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
+        public void A_fail_sample_counts_every_solve_the_analysis_asks_for_and_the_largest_of_them()
+        {
+            BenchBuild build = LotBench.Build(4);
+            ReadOnlyArray<BenchFail> fails = LotBench.FailsOf(build.Levels);
+            ReadOnlyArray<BenchSample> nearMisses = LotBench.NearMissSamples(fails);
+            ReadOnlyArray<BenchSample> reaches = LotBench.RewindReachSamples(fails);
+            ReadOnlyArray<BenchSample> causes = LotBench.FailCauseSamples(fails);
+
+            for (int index = 0; index < fails.Count; index++)
+            {
+                BenchFail fail = fails[index];
+                LotLevel level = fail.Level.Built.Level;
+                var nearMiss = new RecordingSolver(level);
+                var reach = new RecordingSolver(level);
+                var cause = new RecordingSolver(level);
+                FailAnalysis.NearMissOf(fail.Attempt, nearMiss, Ample);
+                FailAnalysis.RewindReachOf(fail.Attempt, reach, Ample);
+                FailAnalysis.CauseOf(fail.Attempt, cause, new LotHiddenMoveCheck(level), Ample);
+
+                Assert.Equal(Counts(level, nearMiss), (nearMisses[index].Solves, nearMisses[index].Nodes.Value, nearMisses[index].LargestSolve.Value));
+                Assert.Equal(Counts(level, reach), (reaches[index].Solves, reaches[index].Nodes.Value, reaches[index].LargestSolve.Value));
+                Assert.Equal(Counts(level, cause), (causes[index].Solves, causes[index].Nodes.Value, causes[index].LargestSolve.Value));
+            }
+
+            Assert.Contains(causes, sample => sample.Solves > 1);
+        }
+
+        [Fact]
         public void The_bench_measures_the_same_nodes_on_every_run()
         {
             string First() => LotBenchFiles.Csv(Measured(LotBench.Build(4)));
@@ -189,7 +218,7 @@ namespace PuzzleCore.Tests.Gen
             BenchCheck[] checks = Enum.GetValues<BenchCheck>();
 
             Assert.Equal(checks, LotBench.Checks.ToArray());
-            Assert.Equal(checks.Length, checks.Select(LotBench.NameOf).Distinct(StringComparer.Ordinal).Count());
+            Assert.Equal(new[] { "peakPar", "grade", "uniqueness", "nearMiss", "rewindReach", "failCause" }, checks.Select(LotBench.NameOf));
             Assert.Equal(
                 new[] { LotBudgets.PeakPar, LotBudgets.Clues, LotBudgets.Clues, LotBudgets.NearMiss, LotBudgets.RewindReach, LotBudgets.FailCausePerEntry },
                 checks.Select(LotBench.DefaultBudgetFor).ToArray());
@@ -205,6 +234,13 @@ namespace PuzzleCore.Tests.Gen
                 .Concat(LotBench.RewindReachSamples(fails))
                 .Concat(LotBench.FailCauseSamples(fails))
                 .ToList();
+        }
+
+        /// <summary>The solves the analysis asked for, their nodes in all and the largest, each solved again on its own.</summary>
+        private static (int Solves, int Nodes, int Largest) Counts(LotLevel level, RecordingSolver solver)
+        {
+            List<int> nodes = solver.Asked.Select(state => LotSolver.SolveFromMeasured(level, state, Ample).Nodes.Value).ToList();
+            return (nodes.Count, nodes.Sum(), nodes.Count == 0 ? 0 : nodes.Max());
         }
 
         private static int CountOf(uint mask)

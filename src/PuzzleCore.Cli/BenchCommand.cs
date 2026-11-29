@@ -13,22 +13,17 @@ namespace PuzzleCore.Cli
     /// <summary>
     /// "bench &lt;benchCount&gt; &lt;gateCount&gt; [outDir]" (P9, TC16): measures the first benchCount slots of the bench
     /// pack (<see cref="LotBench"/>) and runs the engineering gate's check of campaign-jam's first gateCount slots
-    /// (<see cref="LotGateRun"/>). Per check it prints the node counts at p50, p95 and p99 and the largest, the default
-    /// budget with the samples whose largest solve is over it, and this machine's time per node; then the fail screen's
-    /// time on a phone <see cref="PhoneSlowdown"/> times slower, the generation rate, and the gate's verdict. With outDir it
-    /// writes <see cref="LotBenchFiles"/>' files, creating the folder first so a bad path fails at once. Exit code 0 when
-    /// the gate passes, 1 when it does not, 2 on bad arguments or an output folder it cannot make or write.
+    /// (<see cref="LotGateRun"/>), then prints <see cref="BenchVerdict"/>'s judgement. Per check it prints the node counts
+    /// at p50, p95 and p99 and the largest, the default budget with the samples over it, and this machine's time per node;
+    /// then the fail screen's time on the phone, the generation rate, and the gate's verdict. With outDir it writes
+    /// <see cref="LotBenchFiles"/>' files, creating the folder first so a bad path fails at once. Exit code 0 when the gate
+    /// passes, 1 when it does not, 2 on bad arguments or an output folder it cannot make or write. Only the times vary
+    /// between runs.
     /// </summary>
     internal static class BenchCommand
     {
-        /// <summary>How much slower the mid-range reference phone (Q45) is assumed to be than this machine; P13 measures it.</summary>
-        public const int PhoneSlowdown = 10;
-
-        /// <summary>Q45's aim: the fail screen answers within 250 ms for 95% of fails.</summary>
-        public const int FailScreenAimMs = 250;
-
         /// <summary>The greybox pack: 40 covered and 40 plain levels (Q31).</summary>
-        public const int GreyboxLevels = 80;
+        private const int GreyboxLevels = 80;
 
         private const string Usage = "usage: bench <benchCount> <gateCount> [outDir]\n";
 
@@ -59,7 +54,7 @@ namespace PuzzleCore.Cli
             ReadOnlyArray<BenchFail> fails = LotBench.FailsOf(build.Levels);
             output.Write("fail positions: " + Number(fails.Count) + ", " + Milliseconds(clock) + " ms\n");
 
-            var timed = new List<TimedCheck>
+            var timed = new List<TimedSamples>
             {
                 Time(BenchCheck.PeakPar, () => LotBench.PeakParSamples(build.Levels)),
                 Time(BenchCheck.Grade, () => LotBench.GradeSamples(build.Levels)),
@@ -69,7 +64,7 @@ namespace PuzzleCore.Cli
                 Time(BenchCheck.FailCause, () => LotBench.FailCauseSamples(fails)),
             };
             output.Write("check          samples       p50       p95       p99       max    budget  over  ns/node\n");
-            foreach (TimedCheck check in timed)
+            foreach (TimedSamples check in timed)
             {
                 output.Write(Row(check));
             }
@@ -87,8 +82,7 @@ namespace PuzzleCore.Cli
                 return 2;
             }
 
-            bool budgetsHold = timed.All(BudgetHolds);
-            bool passed = budgetsHold && screenFits && gate.Passed;
+            bool passed = BenchVerdict.Passed(timed, screenFits, gate);
             output.Write("engineering gate: " + (passed ? "passed" : "failed") + "\n");
             return passed ? 0 : 1;
         }
@@ -100,24 +94,16 @@ namespace PuzzleCore.Cli
         /// Measures the check twice and times the second pass: the first compiles and warms the code, which would otherwise
         /// dominate the time of a cheap check. Both passes give the same samples, as node counts never depend on time.
         /// </summary>
-        private static TimedCheck Time(BenchCheck check, Func<ReadOnlyArray<BenchSample>> measure)
+        private static TimedSamples Time(BenchCheck check, Func<ReadOnlyArray<BenchSample>> measure)
         {
             measure();
             Stopwatch clock = Stopwatch.StartNew();
             ReadOnlyArray<BenchSample> samples = measure();
-            return new TimedCheck(check, samples, clock.Elapsed.Ticks);
+            return TimedSamples.Of(check, samples, clock.Elapsed.Ticks);
         }
 
-        /// <summary>The p99 of the largest single solve stays within the check's default budget, and nothing ran out.</summary>
-        private static bool BudgetHolds(TimedCheck check) =>
-            !check.Samples.Any(sample => sample.RanOut)
-            && (!NodePercentiles.Of(check.Samples.Select(sample => sample.LargestSolve)).TryGet(out NodePercentiles? largest)
-                || largest.P99.Value <= LotBench.DefaultBudgetFor(check.Check).Nodes);
-
-        private static string Row(TimedCheck check)
+        private static string Row(TimedSamples check)
         {
-            int budget = LotBench.DefaultBudgetFor(check.Check).Nodes;
-            int over = check.Samples.Count(sample => sample.RanOut || sample.LargestSolve.Value > budget);
             string name = LotBench.NameOf(check.Check).PadRight(13);
             if (!NodePercentiles.Of(check.Samples.Select(sample => sample.Nodes)).TryGet(out NodePercentiles? nodes))
             {
@@ -126,56 +112,29 @@ namespace PuzzleCore.Cli
 
             return string.Concat(
                 name, Number(nodes.Samples).PadLeft(9), Number(nodes.P50.Value).PadLeft(10), Number(nodes.P95.Value).PadLeft(10),
-                Number(nodes.P99.Value).PadLeft(10), Number(nodes.Max.Value).PadLeft(10), Number(budget).PadLeft(10), Number(over).PadLeft(6),
-                Decimal(check.PicosecondsPerNode, 1000).PadLeft(9), "\n");
+                Number(nodes.P99.Value).PadLeft(10), Number(nodes.Max.Value).PadLeft(10), Number(LotBench.DefaultBudgetFor(check.Check).Nodes).PadLeft(10),
+                Number(BenchVerdict.OverBudget(check.Check, check.Samples)).PadLeft(6), Decimal(check.PicosecondsPerNode, 1000).PadLeft(9), "\n");
         }
 
-        /// <summary>
-        /// The fail screen's answer time on the phone, per fail position: its near miss and rewind reach (and, below, the fail
-        /// cause too) at this machine's time per node, times the slowdown. Fits when the p95 without the cause is within Q45's aim.
-        /// </summary>
-        private static bool WriteFailScreen(IReadOnlyList<TimedCheck> timed, TextWriter output)
+        /// <summary>The fail screen's answer time on the phone, without and with the fail cause; true when it fits Q45.</summary>
+        private static bool WriteFailScreen(IReadOnlyList<TimedSamples> timed, TextWriter output)
         {
-            TimedCheck nearMiss = timed.Single(check => check.Check == BenchCheck.NearMiss);
-            TimedCheck rewindReach = timed.Single(check => check.Check == BenchCheck.RewindReach);
-            TimedCheck failCause = timed.Single(check => check.Check == BenchCheck.FailCause);
+            TimedSamples nearMiss = timed.Single(check => check.Check == BenchCheck.NearMiss);
+            TimedSamples rewindReach = timed.Single(check => check.Check == BenchCheck.RewindReach);
+            TimedSamples failCause = timed.Single(check => check.Check == BenchCheck.FailCause);
             if (nearMiss.Samples.Count == 0)
             {
                 output.Write("fail screen: no fail positions\n");
                 return true;
             }
 
-            List<long> screen = PhoneMicroseconds(nearMiss, rewindReach, Option.None<TimedCheck>());
-            List<long> withCause = PhoneMicroseconds(nearMiss, rewindReach, Option.Some(failCause));
-            long p95 = NodePercentiles.NearestRank(screen, 950);
+            IReadOnlyList<long> screen = BenchVerdict.PhoneMicroseconds(nearMiss, rewindReach, Option.None<TimedSamples>(), BenchVerdict.PhoneSlowdown);
+            IReadOnlyList<long> withCause = BenchVerdict.PhoneMicroseconds(nearMiss, rewindReach, Option.Some(failCause), BenchVerdict.PhoneSlowdown);
             output.Write(string.Concat(
-                "fail screen (near miss and rewind reach) on a phone ", Number(PhoneSlowdown), " times slower: p95 ", Decimal(p95, 1000),
-                " ms, p99 ", Decimal(NodePercentiles.NearestRank(screen, 990), 1000), " ms (aim: ", Number(FailScreenAimMs), " ms for 95% of fails)\n",
-                "with the fail cause too: p95 ", Decimal(NodePercentiles.NearestRank(withCause, 950), 1000),
-                " ms, p99 ", Decimal(NodePercentiles.NearestRank(withCause, 990), 1000), " ms\n"));
-            return p95 <= FailScreenAimMs * 1000L;
-        }
-
-        /// <summary>Each fail position's answer time on the phone in microseconds, sorted ascending.</summary>
-        private static List<long> PhoneMicroseconds(TimedCheck nearMiss, TimedCheck rewindReach, Option<TimedCheck> failCause)
-        {
-            long nearMissNode = nearMiss.PicosecondsPerNode;
-            long rewindReachNode = rewindReach.PicosecondsPerNode;
-            bool withCause = failCause.TryGet(out TimedCheck? cause);
-            long causeNode = withCause ? cause!.PicosecondsPerNode : 0;
-            var times = new List<long>();
-            for (int index = 0; index < nearMiss.Samples.Count; index++)
-            {
-                long picoseconds = (nearMiss.Samples[index].Nodes.Value * nearMissNode) + (rewindReach.Samples[index].Nodes.Value * rewindReachNode);
-                if (withCause)
-                {
-                    picoseconds += cause!.Samples[index].Nodes.Value * causeNode;
-                }
-
-                times.Add(picoseconds * PhoneSlowdown / 1_000_000);
-            }
-
-            return times.OrderBy(time => time).ToList();
+                "fail screen (near miss and rewind reach) on a phone ", Number(BenchVerdict.PhoneSlowdown), " times slower: p95 ",
+                Percentile(screen, 950), " ms, p99 ", Percentile(screen, 990), " ms (aim: ", Number(BenchVerdict.FailScreenAimMs), " ms for 95% of fails)\n",
+                "with the fail cause too: p95 ", Percentile(withCause, 950), " ms, p99 ", Percentile(withCause, 990), " ms\n"));
+            return BenchVerdict.ScreenFits(screen);
         }
 
         private static string GateLines(GateRun gate, long buildTicks)
@@ -212,7 +171,7 @@ namespace PuzzleCore.Cli
         }
 
         /// <summary>Writes the samples and the fail records, or says why it cannot.</summary>
-        private static bool Wrote(IReadOnlyList<TimedCheck> timed, IReadOnlyList<BenchFail> fails, string directory, TextWriter output)
+        private static bool Wrote(IReadOnlyList<TimedSamples> timed, IReadOnlyList<BenchFail> fails, string directory, TextWriter output)
         {
             try
             {
@@ -236,6 +195,8 @@ namespace PuzzleCore.Cli
             return false;
         }
 
+        private static string Percentile(IReadOnlyList<long> microseconds, int perMille) => Decimal(NodePercentiles.NearestRank(microseconds, perMille), 1000);
+
         private static string Milliseconds(Stopwatch clock) => clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture);
 
         private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
@@ -243,19 +204,5 @@ namespace PuzzleCore.Cli
         /// <summary>The value divided by the scale, with one decimal, rounded down: 12345 at 1000 is "12.3".</summary>
         private static string Decimal(long value, int scale) => string.Concat(
             (value / scale).ToString(CultureInfo.InvariantCulture), ".", (value % scale * 10 / scale).ToString(CultureInfo.InvariantCulture));
-
-        /// <summary>A check's samples and the time this machine took to measure them.</summary>
-        private sealed record TimedCheck(BenchCheck Check, ReadOnlyArray<BenchSample> Samples, long ElapsedTicks)
-        {
-            /// <summary>This machine's time per node in picoseconds; 0 when the check visited no node.</summary>
-            public long PicosecondsPerNode
-            {
-                get
-                {
-                    long nodes = Samples.Sum(sample => (long)sample.Nodes.Value);
-                    return nodes == 0 ? 0 : ElapsedTicks * 100_000 / nodes;
-                }
-            }
-        }
     }
 }

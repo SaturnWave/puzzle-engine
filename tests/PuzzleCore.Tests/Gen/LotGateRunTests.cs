@@ -34,16 +34,23 @@ namespace PuzzleCore.Tests.Gen
             BuiltLevel good = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, 1)[0].Result).Level;
             LotLevel twoAnswers = Boards.FreeCarsWithCoversOn(0, 1);
             var found = Assert.IsType<PeakParResult.Found>(LotSolver.PeakPar(twoAnswers, twoAnswers.Bays.AsCapacity, new NodeBudget(1_000_000)));
+            // Free cars B R Y three times with four bays: B R B B, R R, Y Y Y wins with a peak of 4, though 3 bays can win.
+            LotLevel freeCars = Boards.Load(Boards.FreeCars(
+                4, Boards.Blue, Boards.Red, Boards.Yellow, Boards.Blue, Boards.Red, Boards.Yellow, Boards.Blue, Boards.Red, Boards.Yellow));
+            ReadOnlyArray<Exit> peakOfFour = ReadOnlyArray.CopyOf(new[] { 0, 1, 3, 6, 4, 7, 2, 5, 8 }.Select(piece => new Exit(new PieceId((byte)piece))));
+
             // The second level's par path plays its last exit twice: the replay refuses it, and its peak is still PeakPar.
             ReadOnlyArray<PackSlot> slots = ReadOnlyArray.Of(
                 Slot(0, good with { PeakPar = new CapacityCount(good.PeakPar.Value + 1) }),
                 Slot(1, good with { ParPath = ReadOnlyArray.CopyOf(good.ParPath.Append(good.ParPath[good.ParPath.Count - 1])) }),
                 Slot(2, new BuiltLevel(twoAnswers, found.Peak, found.Path, Option.None<DeductionGrade.Graded>())),
-                new PackSlot(new LevelIndex(3), new BuildResult.Rejected(BuildFailure.PlainRejected)));
+                new PackSlot(new LevelIndex(3), new BuildResult.Rejected(BuildFailure.PlainRejected)),
+                Slot(4, new BuiltLevel(freeCars, new CapacityCount(4), peakOfFour, Option.None<DeductionGrade.Graded>())));
 
             GateRun run = LotGateRun.Check(Campaign, slots);
 
-            Assert.Equal(new GateRun(Campaign, 4, 3, 1, 0, 1, 0, 1, 1), run);
+            Assert.Equal(4, LotSolver.PeakOf(freeCars, peakOfFour));
+            Assert.Equal(new GateRun(Campaign, 5, 4, 1, 0, 1, 0, 1, 2), run);
             Assert.False(run.Passed);
         }
 
