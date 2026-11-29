@@ -36,19 +36,25 @@ puzzle-engine/                         (engine repo, shared by both games)
   tests/PuzzleCore.Tests    net10.0, xUnit  golden, property and guard tests (tr-TR / sv-SE culture)
   clients/Playtest          net10.0         Blazor playtest harness (not shipped; not in the sln)
   packs/sort/  packs/jam/                   packs + presentation files + golden fingerprints
-  (shared client package)                   Shared.Client: offer-screen logic, analytics adapter, game-session
-                                            and day counters, input, UI kit -> PuzzleCore, PuzzleMeta, PuzzleClient
+  src/Shared.Client         netstandard2.1  the .NET build of the shared client package's Runtime files, under the
+                                            guards above (tested in tests/PuzzleCore.Tests/SharedClient)
+  unity/shared-client/                      the shared client package (com.saturnwave.shared-client; assembly
+                                            Shared.Client, namespace SharedClient): the game-session and day counters
+                                            (P11); the offer-screen logic, analytics adapter, input and UI kit join it
+                                            -> PuzzleCore (PuzzleMeta and PuzzleClient once it needs them)
 covered-lot/                           (Covered Lot's game repo, with its own Unity project)
-  Assets/Generated/PuzzleCore/         DLLs staged by sync-engine.sh (precompiled refs); golden replays from P11
+  Assets/Generated/PuzzleCore/         DLLs staged by sync-engine.sh (precompiled refs)
   Assets/Generated/Resources/Levels/   the pack's level texts, its presentation file and the Example, staged by sync-engine.sh
+  Assets/Generated/Resources/Golden/   the engine's golden records, staged by sync-engine.sh (P11)
+  Assets/Generated/SharedClient/       the shared client package's Runtime and Tests/Editor, staged by sync-engine.sh (P11)
   Assets/CoveredLot/Core/   CoveredLot.Core.asmdef     -> PuzzleCore, PuzzleCore.Jam; no UnityEngine: the
                                                         catalogue, play session and screen models (text, layout)
   Assets/CoveredLot/Client/ CoveredLot.Client.asmdef   -> CoveredLot.Core, PuzzleCore, PuzzleCore.Jam, and
                                                         Shared.Client from P11: the Unity screens, no rules or text
   Assets/CoveredLot/Editor/ CoveredLot.Editor.asmdef   -> CoveredLot.Core, CoveredLot.Client; editor only:
                                                         project settings, scene setup, Android dev build
-  Assets/Tests/        EditMode and PlayMode tests (tr-TR, sv-SE); from P11 also Client.Tests.asmdef with
-                       EngineSmokeTest, which replays the golden records
+  Assets/Tests/        EditMode and PlayMode tests (tr-TR, sv-SE); from P11 the EditMode tests hold EngineSmokeTest,
+                       which replays the golden records, and a development build replays them on the phone
   dotnet/              the .NET build of Core's same files with its xUnit tests (tr-TR / sv-SE), a port of the
                        Unity-bound API policy, and CoveredLot.UnityChecks, which reads what Unity builds
   tools/               sync-engine.sh, check.sh (every check, Unity's included), build-android.sh, scan-before-push.sh
@@ -57,7 +63,7 @@ covered-lot/                           (Covered Lot's game repo, with its own Un
 ```
 
 - **Layering:** `Sort` and `Jam` depend only on `PuzzleCore` and never on each other (nor would a later hybrid module). `Bot` references Core and Jam (P5); Sort is added when Sort's bots are built. `Validation` references Core and Jam (P6); Sort is added when the Sort module is built. `Gen` (net10.0, never shipped) references Core and Jam (P4) and Bot (P5, sim's driver), and the CLI references Gen, through which it also reaches Bot, and Validation (P6, `validate`). Only the root namespace `PuzzleCore.Bot` is shared: the bot contracts, their fixed names and the run loop. Each game's bots live in its own namespace (Covered Lot: `PuzzleCore.Bot.Jam`) and stay that game's own, and a guard keeps game types out of the shared namespace (Q75). `PuzzleMeta` depends on nothing in the engine, holds no rules and is never referenced by Core, Sort, Jam, Bot or Validation. `PuzzleClient` references PuzzleCore and PuzzleMeta (P8). Nothing under `src/` (except the Cloud Code adapter) references UnityEngine or UGS. Enforce this with the `UnityBoundApiPolicy` and the architecture guard tests.
-- **Shared client package:** logic and plain building blocks only: the offer-screen logic, the analytics adapter, the game-session and day counters, input and the UI kit. Each game styles its own screens. The package has its own tests, which both Unity projects run. The first session to reach its Unity work creates it in the engine repo and names its folder; the other extends it additively (Covered Lot: P11).
+- **Shared client package:** logic and plain building blocks only: the offer-screen logic, the analytics adapter, the game-session and day counters, input and the UI kit. Each game styles its own screens. The package has its own tests, which both Unity projects run. The first session to reach its Unity work creates it in the engine repo and names its folder; the other extends it additively (Covered Lot: P11, which made `unity/shared-client`). Unity compiles its source, so it carries no `.rsp` or `.props` file, which the engine's guard refuses: the engine builds the same files under its own rules and guards (`src/Shared.Client`) and tests them under tr-TR and sv-SE, each file opts into nullable itself and writes its own `checked` expressions, and each game's Unity checks fail on a compiler warning in the package and run its tests in both cultures (the package's README).
 - **No extra runtime DLLs:** Core uses its own `ReadOnlyArray<T>` instead of `ImmutableArray<T>`, so `sync-engine.sh` does not have to stage System.Collections.Immutable for Unity.
 - **Portability:** the Cloud Code adapter is the only piece that depends on UGS. To move the server later, write a new adapter (for example an ASP.NET endpoint) around the same `IReplayValidator`.
 
@@ -466,6 +472,22 @@ public static class RealMoney { public static RealMoneyLabel For(Gold price, IRe
 - **Caps (Q4):** at most 4 fail screens per game session. Rewarded ads: at most 1 per attempt (K8), none in the player's first game (K24), 2 per game session and 5 per UTC day. When the first game ends, at the first won level or at the first level that ends, is decided in Covered Lot's P12 (its plan's Appendix C, change 2).
 - **Game session (Q44):** runs from app foreground until the app has been in the background for 30 minutes. **Day:** the UTC day, with the same 00:00 UTC rollover as the daily (E1). The shared client package counts both and passes them into `OfferContext` / `RewardedAdCapState`, and into `LevelEndContext` for interstitials. The engine never reads a clock.
 
+```csharp
+// unity/shared-client/Runtime (P11): pure and immutable; the game reads the clock and passes each moment in.
+public readonly struct UtcInstant { public long UnixSeconds { get; } public UtcDay Day { get; } }  // never before 1970
+public readonly struct UtcDay { public long Number { get; } }                // days from 1970-01-01; rolls over at 00:00 UTC
+public readonly struct GameSessionNumber { public int Value { get; } }       // 1 for the device's first session, then +1
+public readonly struct DayAdCount { public UtcDay Day { get; } public AdCount Ads { get; } public AdCount On(UtcDay day); }  // 0 on another day
+public sealed class PlayCounters
+{   // FirstLaunch(at), Restore(...saved properties...); then Launched, Foregrounded, Backgrounded, FailScreenShown and
+    // RewardedAdWatched, each (UtcInstant at), each giving the counts after it. A session ends after 30 minutes in the
+    // background (a clock that went back counts no time); an event on another UTC day starts that day's count at zero.
+    public GameSessionNumber Session { get; } public OfferCount FailScreensThisSession { get; }  // -> OfferContext
+    public AdCount RewardedAdsThisSession { get; } public DayAdCount RewardedAdsOfDay { get; }  // the day of the latest event
+    public RewardedAdCapState AdCap(UtcInstant now, FirstGame firstGame, AdCount thisAttempt);
+}
+```
+
 **Confirmed by the user on 2026-11-07 (both games):**
 - **Gold is sold for real money.** The gold packs and the starter pack are real IAP from soft launch on. Every gold price shows its real-money equivalent on the same screen (`RealMoney.For`). `GoldNotSold` is left only for a storefront that has no gold pack.
 - **Pastel Rows' ad rules carry over:** interstitials under K8's caps, rewarded ads under K8, and a Remove Ads purchase. Since then, K8 and K24 apply in full, narrowed by Q43 (Q33): see the ad rules below.
@@ -650,8 +672,8 @@ Covered Lot and Sealed Vials are built in parallel, each by its own Claude Code 
 | `PuzzleMeta` and the client-rules project `src/PuzzleClient` (`Interstitials.After`) | Covered Lot session | P8 (delivered) | `PuzzleMeta` holds `Gold`, `CurrencyCode`, `Money`, `ProductId`, `GoldPack` and `RealMoney.For`; `PuzzleClient` holds `Interstitials.After` and `RemoveAds.EntitlementOf`, as §7 sketches them. Both games use them as they are; prices are inputs (Q43) |
 | `bench`, the default `NodeBudget`s and the PuzzleCore-family consumer compile test | Covered Lot session | P9 (delivered) | Covered Lot's defaults are `LotBudgets` in `PuzzleCore.Jam`; shared code still takes every budget from its caller. Sort measures its own budgets as its core is built. The consumer compile test loads every project in `ProjectRules.UnityBoundProjects`, so Sort's modules join it there |
 | Meta rules and economy numbers in §7 | Covered Lot session, agreed with the Sealed Vials session and approved by the user | P14 | §7's "To design" list; none of it is built |
-| The shared client package (`Shared.Client`) | Whichever session reaches its Unity work first; the other extends it additively | Covered Lot: P11 | It does not exist yet. It goes in the engine repo |
+| The shared client package (`Shared.Client`) | Whichever session reaches its Unity work first; the other extends it additively | Covered Lot: P11 (delivered) | `unity/shared-client` (`com.saturnwave.shared-client`, namespace `SharedClient`) holds `PlayCounters` (Q4, Q44) with `UtcInstant`, `UtcDay` and `GameSessionNumber`, and its own EditMode tests with their culture guard; `src/Shared.Client` builds the same files under the engine's guards. The interstitial counts that `LevelEndContext` needs join it with the ads SDK (Covered Lot P15), and the offer-screen logic, the analytics adapter, input and the UI kit as the games build them, by small additions |
 | The Unity editor version | Whichever session reaches its Unity work first | Covered Lot: the simple Unity UI after P5 (delivered) | Unity 6000.3.29f1, recorded below |
 | Sort's modules: `PuzzleCore.Sort`, Sort's events, its position solver, `SortClues`, its generator and its bots | Sealed Vials session | The Sealed Vials plan | Covered Lot assumes nothing from them. Any PuzzleCore change they need is small and additive (Q53) |
 
-**Unity editor version:** **6000.3.29f1** (Unity 6.3 LTS, changeset `96d2fe17529c`). Covered Lot chose it when it started its Unity work, the simple Unity UI right after P5, because 6.3 was then the newest LTS (Q36). The other session uses the same version (Q55). The shared client package is still Covered Lot's P11 work: the simple UI does not create it.
+**Unity editor version:** **6000.3.29f1** (Unity 6.3 LTS, changeset `96d2fe17529c`). Covered Lot chose it when it started its Unity work, the simple Unity UI right after P5, because 6.3 was then the newest LTS (Q36). The other session uses the same version (Q55). Covered Lot's P11 created the shared client package (`unity/shared-client`).
