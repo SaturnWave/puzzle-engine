@@ -20,8 +20,6 @@ namespace CoveredLot.Playtest.Game
     /// </summary>
     public sealed class PlaySession
     {
-        private static readonly NodeBudget OfferBudget = new NodeBudget(500_000);
-
         private Attempt<LotState, Exit, ExitRejection> _attempt;
 
         public PlaySession(PlaytestLevel level)
@@ -167,7 +165,7 @@ namespace CoveredLot.Playtest.Game
             {
                 Message = "All bays are full.";
                 Offers = ComputeOffers();
-                Cause = Option.Some(FailAnalysis.CauseOf(_attempt, new LotPositionSolver(Level.Level), new LotHiddenMoveCheck(Level.Level), OfferBudget));
+                Cause = Option.Some(FailAnalysis.CauseOf(_attempt, new LotPositionSolver(Level.Level), new LotHiddenMoveCheck(Level.Level), LotBudgets.FailCausePerEntry));
             }
         }
 
@@ -186,8 +184,8 @@ namespace CoveredLot.Playtest.Game
         private FailOffers ComputeOffers()
         {
             var solver = new LotPositionSolver(Level.Level);
-            NearMiss nearMiss = FailAnalysis.NearMissOf(_attempt, solver, OfferBudget);
-            RewindReach reach = FailAnalysis.RewindReachOf(_attempt, solver, OfferBudget);
+            NearMiss nearMiss = FailAnalysis.NearMissOf(_attempt, solver, LotBudgets.NearMiss);
+            RewindReach reach = FailAnalysis.RewindReachOf(_attempt, solver, LotBudgets.RewindReach);
             return new FailOffers(nearMiss is NearMiss.Yes, reach == RewindReach.Winnable);
         }
 

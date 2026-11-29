@@ -172,10 +172,19 @@ namespace PuzzleCore.Jam
         /// the covers fixed so far; the tags and the ledger are read afresh at every step. Each step fixes one
         /// cover, so Steps is the cover count on a graded level; Rung is the hardest step needed.
         /// </summary>
-        public DeductionGrade Grade(NodeBudget budget)
+        public DeductionGrade Grade(NodeBudget budget) => GradeMeasured(budget).Result;
+
+        /// <summary><see cref="Grade"/>, with the nodes the grader counted against its budget.</summary>
+        public Measured<DeductionGrade> GradeMeasured(NodeBudget budget)
+        {
+            var counter = new NodeCounter(budget.Nodes);
+            DeductionGrade grade = GradeWith(counter);
+            return new Measured<DeductionGrade>(grade, new NodeCount(counter.Nodes));
+        }
+
+        private DeductionGrade GradeWith(NodeCounter counter)
         {
             var fixedColours = new Option<ColourId>[HiddenCells.Count];
-            var counter = new NodeCounter(budget.Nodes);
             DeductionRung hardest = DeductionRung.D1;
             int steps = 0;
             while (true)

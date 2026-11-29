@@ -32,26 +32,30 @@ namespace PuzzleCore.Jam
         public const int SetSize = 3;
         private const int DeadTableSize = 1 << 16;
 
-        public static SolveResult<Exit> Solve(LotLevel level, CapacityCount bays, NodeBudget budget)
-        {
-            var search = new Search(level, bays.Value, budget);
-            return search.Run(0U);
-        }
+        public static SolveResult<Exit> Solve(LotLevel level, CapacityCount bays, NodeBudget budget) =>
+            SolveMeasured(level, bays, budget).Result;
+
+        /// <summary><see cref="Solve"/>, with the nodes the search visited.</summary>
+        public static Measured<SolveResult<Exit>> SolveMeasured(LotLevel level, CapacityCount bays, NodeBudget budget) =>
+            new Search(level, bays.Value, budget).Run(0U);
 
         /// <summary>
         /// A winning continuation from a position in play, with the bays of that state (spare
         /// included). The path holds only the remaining exits. Used for near-miss and rewind reach.
         /// </summary>
-        public static SolveResult<Exit> SolveFrom(LotLevel level, LotState state, NodeBudget budget)
+        public static SolveResult<Exit> SolveFrom(LotLevel level, LotState state, NodeBudget budget) =>
+            SolveFromMeasured(level, state, budget).Result;
+
+        /// <summary><see cref="SolveFrom"/>, with the nodes the search visited: none when the bays are already full.</summary>
+        public static Measured<SolveResult<Exit>> SolveFromMeasured(LotLevel level, LotState state, NodeBudget budget)
         {
             bool isFull = state.FreeSlots == 0 && state.Exited != level.AllExitedMask;
             if (isFull)
             {
-                return new SolveResult<Exit>.Unsolvable();
+                return new Measured<SolveResult<Exit>>(new SolveResult<Exit>.Unsolvable(), new NodeCount(0));
             }
 
-            var search = new Search(level, state.Capacity.Value, budget);
-            return search.Run(state.Exited);
+            return new Search(level, state.Capacity.Value, budget).Run(state.Exited);
         }
 
         /// <summary>
@@ -63,7 +67,7 @@ namespace PuzzleCore.Jam
             // Each bay count gets the whole budget; BudgetExceeded reports the nodes of the search that ran out.
             for (int bays = SetSize; bays <= maxBays.Value; bays++)
             {
-                switch (new Search(level, bays, budget).Run(0U))
+                switch (new Search(level, bays, budget).Run(0U).Result)
                 {
                     case SolveResult<Exit>.Solved solved:
                         return new PeakParResult.Found(new CapacityCount(bays), solved.Path);
@@ -115,7 +119,8 @@ namespace PuzzleCore.Jam
                 _budget = budget.Nodes;
             }
 
-            public SolveResult<Exit> Run(uint startExited)
+            /// <summary>The search from the given exited mask, and the nodes it visited (the budget plus one when it ran out).</summary>
+            public Measured<SolveResult<Exit>> Run(uint startExited)
             {
                 int occupied = 0;
                 for (int index = 0; index < _level.VehicleCount; index++)
@@ -132,12 +137,13 @@ namespace PuzzleCore.Jam
                 }
 
                 Outcome outcome = Explore(startExited, occupied);
-                return outcome switch
+                SolveResult<Exit> result = outcome switch
                 {
                     Outcome.Win => new SolveResult<Exit>.Solved(ReadOnlyArray.CopyOf(_path)),
                     Outcome.Budget => new SolveResult<Exit>.BudgetExceeded(new NodeCount(_nodes)),
                     _ => new SolveResult<Exit>.Unsolvable(),
                 };
+                return new Measured<SolveResult<Exit>>(result, new NodeCount(_nodes));
             }
 
             private Outcome Explore(uint exited, int occupied)

@@ -67,7 +67,7 @@ namespace PuzzleCore.Jam
     public static class LotGenerator
     {
         public const int TriesPerSlot = 20;
-        private static readonly NodeBudget SolveBudget = new NodeBudget(200_000);
+        private static readonly NodeBudget SolveBudget = LotBudgets.PeakPar;
 
         /// <summary>How strongly placement favours spots that block a vehicle leaving later (per mille of draws).</summary>
         private const int BlockingPreference = 800;

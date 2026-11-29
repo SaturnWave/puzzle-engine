@@ -61,17 +61,24 @@ namespace PuzzleCore.Jam
 
         /// <summary>The slot, novel against the levels in <paramref name="recent"/> (TC8).</summary>
         public static BuildResult Build(PackId pack, LevelIndex index, NoveltyWindow recent) =>
-            LotGenerator.Generate(pack, index, LotContentPlan.For(index), recent) switch
+            Build(pack, index, LotContentPlan.For(index), LotContentPlan.CoversFor(index), recent);
+
+        /// <summary>
+        /// The slot built from the given plan instead of the content plan's: the same plain generator and coverer. The
+        /// bench (P9) builds its own pack this way.
+        /// </summary>
+        public static BuildResult Build(PackId pack, LevelIndex index, LotPlan plan, Option<CoverPlan> covers, NoveltyWindow recent) =>
+            LotGenerator.Generate(pack, index, plan, recent) switch
             {
-                GenerateResult.Generated plain => WithCovers(plain.Lot, pack, index),
+                GenerateResult.Generated plain => WithCovers(plain.Lot, pack, index, covers),
                 GenerateResult.Rejected failed => new BuildResult.Rejected(BuildFailure.PlainRejected) { GeneratorTries = failed.Tries },
                 _ => throw new InvalidOperationException("GenerateResult is a closed set."),
             };
 
-        /// <summary>The plain level as built, or with its covers when the content plan covers the slot.</summary>
-        private static BuildResult WithCovers(GeneratedLot lot, PackId pack, LevelIndex index)
+        /// <summary>The plain level as built, or with its covers when the plan covers the slot.</summary>
+        private static BuildResult WithCovers(GeneratedLot lot, PackId pack, LevelIndex index, Option<CoverPlan> covers)
         {
-            if (!LotContentPlan.CoversFor(index).TryGet(out CoverPlan? coverPlan))
+            if (!covers.TryGet(out CoverPlan? coverPlan))
             {
                 return new BuildResult.Built(new BuiltLevel(lot.Level, lot.PeakPar, lot.ParPath, Option.None<DeductionGrade.Graded>()));
             }

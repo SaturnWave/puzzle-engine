@@ -46,7 +46,7 @@ namespace PuzzleCore.Jam
     public static class LotCoverer
     {
         public const int TriesPerSlot = 20;
-        private static readonly NodeBudget CheckBudget = new NodeBudget(200_000);
+        private static readonly NodeBudget CheckBudget = LotBudgets.Clues;
 
         public static CoverResult Cover(LotLevel plain, PackId pack, LevelIndex index, CoverPlan plan)
         {
