@@ -63,13 +63,13 @@ namespace PuzzleCore.Jam
         public static BuildResult Build(PackId pack, LevelIndex index, NoveltyWindow recent) =>
             LotGenerator.Generate(pack, index, LotContentPlan.For(index), recent) switch
             {
-                GenerateResult.Generated plain => Covered(plain.Lot, pack, index),
+                GenerateResult.Generated plain => WithCovers(plain.Lot, pack, index),
                 GenerateResult.Rejected failed => new BuildResult.Rejected(BuildFailure.PlainRejected) { GeneratorTries = failed.Tries },
                 _ => throw new InvalidOperationException("GenerateResult is a closed set."),
             };
 
         /// <summary>The plain level as built, or with its covers when the content plan covers the slot.</summary>
-        private static BuildResult Covered(GeneratedLot lot, PackId pack, LevelIndex index)
+        private static BuildResult WithCovers(GeneratedLot lot, PackId pack, LevelIndex index)
         {
             if (!LotContentPlan.CoversFor(index).TryGet(out CoverPlan? coverPlan))
             {

@@ -41,11 +41,11 @@ namespace PuzzleCore.Gen
         public static LotGradeResult Grade(PackId pack, LevelIndex slot)
         {
             LevelId id = RequiredId(pack, slot);
-            return Graded(id, pack, slot, LotPackBuilder.Build(pack, slot));
+            return Grade(id, pack, slot, LotPackBuilder.Build(pack, slot));
         }
 
         /// <summary>Grades a slot as the pack built it (<see cref="LotPackSequence"/>); its id is required as above.</summary>
-        public static LotGradeResult Grade(PackId pack, PackSlot slot) => Graded(RequiredId(pack, slot.Slot), pack, slot.Slot, slot.Result);
+        public static LotGradeResult Grade(PackId pack, PackSlot slot) => Grade(RequiredId(pack, slot.Slot), pack, slot.Slot, slot.Result);
 
         /// <summary>
         /// Whether slots 0 to slotCount - 1 of the pack all have level ids (<see cref="LevelId.For"/>). Ids grow with
@@ -68,7 +68,7 @@ namespace PuzzleCore.Gen
             ? id
             : throw new ArgumentException("The pack id leaves no room for the level id of slot " + slot.ToString() + ".", nameof(pack));
 
-        private static LotGradeResult Graded(LevelId id, PackId pack, LevelIndex slot, BuildResult build) => build switch
+        private static LotGradeResult Grade(LevelId id, PackId pack, LevelIndex slot, BuildResult build) => build switch
         {
             BuildResult.Built built => new LotGradeResult.Graded(new GradedLot(
                 Id: id,

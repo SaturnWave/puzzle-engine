@@ -21,13 +21,19 @@ namespace PuzzleCore.Jam
 
         public static LotShape Of(LotLevel level)
         {
-            var labels = new int?[ColourId.MaxValue + 1];
-            int used = 0;
+            // Each colour id's label: 1 for the first colour met in PieceId order, 2 for the next; 0 is not met yet.
+            var labels = new int[ColourId.MaxValue + 1];
+            int met = 0;
             var vehicles = new List<string>();
             foreach (Vehicle vehicle in level.Vehicles)
             {
-                int label = labels[vehicle.Colour.Value] ??= used++;
-                vehicles.Add(string.Join(":", Number(vehicle.Anchor.Index), Number((int)vehicle.Length), Number((int)vehicle.Facing), Number(label)));
+                if (labels[vehicle.Colour.Value] == 0)
+                {
+                    labels[vehicle.Colour.Value] = ++met;
+                }
+
+                vehicles.Add(string.Join(
+                    ":", Number(vehicle.Anchor.Index), Number((int)vehicle.Length), Number((int)vehicle.Facing), Number(labels[vehicle.Colour.Value])));
             }
 
             return new LotShape(string.Concat(

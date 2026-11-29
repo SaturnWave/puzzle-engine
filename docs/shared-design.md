@@ -147,9 +147,10 @@ public interface ILevelGenerator<TLevel>   // not in code yet: a shared shape fo
                                     NodeBudget perTry);
 }   // Generated(level, grade, tries) | Rejected(GenerateFailure reason). Reverse-scramble from solved.
     // At most 20 tries per slot, on the schedule pinned by the golden packs.
-// In code today, Jam's generator is static: LotGenerator.Generate(PackId, LevelIndex, LotPlan), seeded from
-// Seed.ForPack, with fixed 200,000-node budgets (LotCoverer too). It returns Generated(GeneratedLot)
-// | Rejected(one TryFailure per try).
+// In code today, Jam's generator is static: LotGenerator.Generate(PackId, LevelIndex, LotPlan[, NoveltyWindow]),
+// seeded from Seed.ForPack, with fixed 200,000-node budgets (LotCoverer too). It returns Generated(GeneratedLot)
+// | Rejected(one TryFailure per try). GeneratorVersion is in PuzzleCore.Packs (P7); Jam stamps
+// LotPackBuilder.GeneratorVersion.
 
 public abstract record SolveResult<TMove> { private SolveResult() { }
     public sealed record Solved(ReadOnlyArray<TMove> Path) : SolveResult<TMove>;  // Path.Length = Par
@@ -347,11 +348,15 @@ public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOu
 
   `Undo` is reserved: neither game emits it, and it can be added later by addition. The validator returns `Invalid(at, BoosterInCompetitiveMode)` for `TakeSpare`, `Rewind` or `UseInsight` outside Campaign. The reader and writer are PuzzleCore's `RecordJson` (`Records/RecordJson.cs`), modelled on the Block engine's Classic `RecordJson`. The format is a public contract: it changes only by addition, with a version bump.
 - **Packs (Q29, Q30, TC14; built in Covered Lot's P7):** one JSON container after Rule of Rows §16, for both games.
+  - **Format** (`PuzzleCore.Packs`: `PackFile`, `PackJson`): `pc-pack`, `formatVersion` 1, canonical JSON, read as strictly as `pc-record`.
   - **Header:** format, formatVersion, packId, packVersion, `rulesVersion` (in place of Rule of Rows' `grammarVersion`: Covered Lot plan, Appendix C change 4), `generatorVersion` and `game`.
-  - **Levels:** id `{packId}-{slot:0000}`, slot, fingerprint, and the canonical level text embedded as is.
-  - **Retired:** a list of retired levels.
-  - A rejected slot is left out of the pack and listed in the pack's build report. Players see level numbers without gaps.
+  - **Levels**, in strictly ascending slot order: `levelId` (`{packId}-{slot:0000}`), `slot`, `fingerprint` and `text`, the canonical level text embedded as is. The fingerprint is the SHA-256 of the text (`LevelFingerprint.OfText`), and the container refuses a mismatch.
+  - **Retired:** a list of retired revisions with the same four fields, kept so old records stay verifiable; one slot may have several.
+  - A rejected slot is left out of the pack and listed in the pack's build report. Players see level numbers without gaps: a level's number is its place in `levels`, from 1.
   - **`generatorVersion`:** version 1 is the generator as it stands at P7, after the ladder switch and with the novelty gate (Covered Lot plan, Appendix C change 3). From version 1 on, any change that alters generated content bumps it, and old versions are not kept runnable (Q29).
+  - **Novelty gate** (TC8; Jam's is `LotShape` and `NoveltyWindow`): a try fails when its level has the size, pillars, vehicles and colour pattern (colours relabelled by first appearance) of one of the last 20 levels built in the pack. A pack's slots are therefore built in order (`LotPackSequence`).
+  - **Jam's build report** is `{packId}.build.csv`: each left-out slot with the builder's reason and every try's failure. `gen` with an output folder writes it with the pack.
+  - **Validator:** `PackedLotLevels` serves the current levels of the packs a host embeds (loaded by `LotPackLoader`); retired revisions are not served yet. Covered Lot's campaign pack is `packs/jam/campaign-jam.pack.json`, with its presentation file and build report.
   - Grades go in a separate `{packId}.presentation.json` with each level's grade fields. Players see no tiers or labels until the difficulty pass (TC11).
     - **Format** (`PuzzleCore.Packs`, built in Covered Lot's P4, Q67): `pc-presentation`, `formatVersion` 1, `game`, `packId`, then `levels` in strictly ascending slot order. Each level has its `levelId`, `slot` and `fingerprint`, its `kind`, its `plan` (the five `PlanGrade` fields) and, on Think levels only, its `deduction` (`rung`, `steps`).
     - It is canonical JSON, read as strictly as `pc-record`. An absent value is left out, never written as null: Plan levels have no `deduction`, and a Sort grade has no `peakPar`. The reader and `PresentationFile` refuse a Think level without `deduction`, a Plan level with one, a Jam level without `peakPar` and a Sort level with one (Q70). It has no tier or label fields until the difficulty pass.
@@ -615,7 +620,7 @@ Covered Lot and Sealed Vials are built in parallel, each by its own Claude Code 
 | Grades: `PlanGrade`, `LevelGrade`, `LevelKind`, the presentation file, level ids `{packId}-{slot:0000}` | Covered Lot session | P4 (delivered) | `PlanGrade`, `LevelGrade` and `LevelKind` are in `PuzzleCore.Search`, with fixed names in `ContractNames`; `LevelId.For` builds slot ids; `PuzzleCore.Packs` writes and reads the presentation file. A Sort level is a Think level when it has sealed vials, and its grade has no `PeakPar` |
 | `PuzzleCore.Bot`, `BotRunner` and `sim` | Covered Lot session | P5 (delivered) | The root namespace holds `BotProfile`, `BotSearch` (`Limited`, `FullSolver`, `Habit`), `IBotPolicy`, `BotRunner`, `BotRun`, `BotStep`, `BotStreams` and `BotNames`, and `RunGuard` is in `PuzzleCore.Play`. Sort's profiles and bots are the Sealed Vials session's: they go in their own namespace, with their profile names appended to `BotProfileId`. `sim` and its reports are Covered Lot's (`PuzzleCore.Gen`) |
 | `PuzzleCore.Validation` (`IReplayValidator`), `InsightUnavailable`, the hidden-cell interface and `validate` | Covered Lot session | P6 (delivered) | The interface (`IInsightRules`) is optional, so Sort's rules keep compiling without it (TC6). Whether the Insight refusals bind Sealed Vials is decided in its grilling. The validator reads Covered Lot's records; Sort's join with its module |
-| The JSON pack container, `generatorVersion`, the pack writer in `PuzzleCore.Gen` and the golden pack pin | Covered Lot session | P7 | Jam levels come from `LotPackBuilder` and `pc-lot` files. Sort uses the container once it is on `master` (Q29) |
+| The JSON pack container, `generatorVersion`, the pack writer in `PuzzleCore.Gen` and the golden pack pin | Covered Lot session | P7 (delivered) | `PackFile`, `PackJson`, `PackVersion` and `GeneratorVersion` are in `PuzzleCore.Packs`, and `LevelFingerprint.OfText` fingerprints a level text. Sort's packs use the container with game `Sort` (Q29), written by Sort's own writer. Jam's writer (`LotPackWriter`), build report and golden pins are Covered Lot's |
 | `PuzzleMeta` and the client-rules project `src/PuzzleClient` (`Interstitials.After`) | Covered Lot session | P8 | The §7 sketches are the target; prices are inputs (Q43) |
 | `bench`, the default `NodeBudget`s and the PuzzleCore-family consumer compile test | Covered Lot session | P9 | No default budgets: every caller passes its own. Sort measures its own budgets as its core is built |
 | Meta rules and economy numbers in §7 | Covered Lot session, agreed with the Sealed Vials session and approved by the user | P14 | §7's "To design" list; none of it is built |
