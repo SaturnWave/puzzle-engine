@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
 
@@ -188,6 +190,24 @@ namespace PuzzleCore.Records
         private LevelFingerprint(string hex) => Hex = hex;
 
         public string Hex { get; }
+
+        /// <summary>The fingerprint of a level's canonical text: the SHA-256 of its UTF-8 bytes.</summary>
+        public static LevelFingerprint OfText(string canonicalText)
+        {
+            byte[] digest;
+            using (SHA256 sha256 = SHA256.Create())
+            {
+                digest = sha256.ComputeHash(Encoding.UTF8.GetBytes(canonicalText));
+            }
+
+            var hex = new StringBuilder(Length);
+            foreach (byte octet in digest)
+            {
+                hex.Append(octet.ToString("x2", CultureInfo.InvariantCulture));
+            }
+
+            return new LevelFingerprint(hex.ToString());
+        }
 
         public static Option<LevelFingerprint> Parse(string text)
         {

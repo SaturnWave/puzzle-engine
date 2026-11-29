@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
+using PuzzleCore.Records;
 
 namespace PuzzleCore.Jam
 {
@@ -102,22 +101,7 @@ namespace PuzzleCore.Jam
         }
 
         /// <summary>Lower-case hex SHA-256 of the canonical text's UTF-8 bytes: the level fingerprint.</summary>
-        public static string Fingerprint(LotLevel level)
-        {
-            byte[] digest;
-            using (SHA256 sha256 = SHA256.Create())
-            {
-                digest = sha256.ComputeHash(Encoding.UTF8.GetBytes(Write(level)));
-            }
-
-            var hex = new StringBuilder(digest.Length * 2);
-            foreach (byte value in digest)
-            {
-                hex.Append(value.ToString("x2", CultureInfo.InvariantCulture));
-            }
-
-            return hex.ToString();
-        }
+        public static string Fingerprint(LotLevel level) => LevelFingerprint.OfText(Write(level)).Hex;
 
         /// <summary>Parses the text strictly. The definition still has to pass <see cref="LotLoader"/>.</summary>
         public static LotTextResult Read(string text)

@@ -68,10 +68,7 @@ namespace PuzzleCore.Gen
         }
 
         /// <summary>The fingerprint of the level's canonical text, in the form records and presentation files carry.</summary>
-        internal static LevelFingerprint FingerprintOf(LotLevel level) =>
-            LevelFingerprint.Parse(LotText.Fingerprint(level)).TryGet(out LevelFingerprint fingerprint)
-                ? fingerprint
-                : throw new InvalidOperationException("LotText.Fingerprint always gives 64 lowercase hex digits.");
+        internal static LevelFingerprint FingerprintOf(LotLevel level) => LevelFingerprint.OfText(LotText.Write(level));
 
         private static GradedLot Graded(LevelId id, PackId pack, LevelIndex slot, BuiltLevel built) => new(
             Id: id,
