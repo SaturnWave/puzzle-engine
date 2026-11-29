@@ -102,8 +102,21 @@ namespace PuzzleCore.Tests.Validation
                 (result.ExitCode, result.Output));
         }
 
+        [Theory]
+        [InlineData("missing", null)]
+        [InlineData("malformed", "{}")]
+        public void A_file_that_cannot_be_read_or_a_malformed_record_exits_2(string name, string? text)
+        {
+            string path = text is null ? Path.Combine(_folder, name + ".pc-record.json") : Saved(name, text);
+
+            CliResult result = CliProcess.Run("validate", path);
+
+            Assert.Equal(2, result.ExitCode);
+            Assert.EndsWith("valid 0/1\n", result.Output, StringComparison.Ordinal);
+        }
+
         [Fact]
-        public void A_file_that_cannot_be_read_or_a_malformed_record_exits_2_and_the_worst_result_wins()
+        public void The_exit_code_is_the_worst_of_the_records()
         {
             string malformed = Saved("malformed", Golden("six-by-six-win.pc-record.json").Replace("\"Jam\"", "\"Sort\"", StringComparison.Ordinal));
             string missing = Path.Combine(_folder, "missing.pc-record.json");

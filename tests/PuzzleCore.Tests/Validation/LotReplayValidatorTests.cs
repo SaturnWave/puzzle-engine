@@ -42,6 +42,17 @@ namespace PuzzleCore.Tests.Validation
         }
 
         [Fact]
+        public void A_record_is_replayed_in_its_own_mode()
+        {
+            string record = Write(
+                PackId.Parse("golden-jam").Or(default), "six-by-six", SixBySixBoard(), PlayMode.DailyProof, Move(0), TakeSpare());
+
+            Assert.Equal(
+                new ReplayVerdict.Invalid(new ActionIndex(1), InvalidReason.BoosterInCompetitiveMode),
+                Validator().Validate(record));
+        }
+
+        [Fact]
         public void A_record_of_a_level_no_source_has_is_unknown()
         {
             // Without the golden board registered, nothing has golden-jam / six-by-six.
