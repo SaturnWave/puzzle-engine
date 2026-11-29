@@ -102,13 +102,20 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void A_peak_par_sample_solves_once_for_each_bay_count_up_to_the_levels_peak_par()
         {
-            BenchBuild build = LotBench.Build(6);
-            ReadOnlyArray<BenchSample> samples = LotBench.PeakParSamples(build.Levels);
+            // With the bench's levels, a campaign level with slack 0, whose PeakPar is its own bay count: the last one tried.
+            PackId campaign = PackId.Parse("campaign-jam").Or(default);
+            BenchLevel noSlack = Enumerable.Range(30, 70)
+                .Select(slot => (Slot: new LevelIndex(slot), Result: LotPackBuilder.Build(campaign, new LevelIndex(slot))))
+                .Where(built => built.Result is BuildResult.Built { Level.Slack: 0 })
+                .Select(built => new BenchLevel(built.Slot, LevelId.For(campaign, built.Slot).Or(default), ((BuildResult.Built)built.Result).Level))
+                .First();
+            List<BenchLevel> levels = LotBench.Build(6).Levels.Append(noSlack).ToList();
+            ReadOnlyArray<BenchSample> samples = LotBench.PeakParSamples(levels);
 
-            Assert.Equal(build.Levels.Count, samples.Count);
+            Assert.Equal(levels.Count, samples.Count);
             for (int index = 0; index < samples.Count; index++)
             {
-                BenchLevel level = build.Levels[index];
+                BenchLevel level = levels[index];
                 BenchSample sample = samples[index];
                 IReadOnlyList<int> solves = Enumerable.Range(LotSolver.SetSize, level.Built.PeakPar.Value - LotSolver.SetSize + 1)
                     .Select(bays => LotSolver.SolveMeasured(level.Built.Level, new CapacityCount(bays), Ample).Nodes.Value)

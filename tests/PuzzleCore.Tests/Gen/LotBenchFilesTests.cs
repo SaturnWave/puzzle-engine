@@ -47,11 +47,15 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void Every_fail_position_is_written_as_a_record_that_replays_to_its_fail()
         {
+            // The first level keeps one fail position and the others all of theirs, so a level with one fail is written too.
             BenchBuild build = LotBench.Build(3);
-            ReadOnlyArray<BenchFail> fails = LotBench.FailsOf(build.Levels);
+            ReadOnlyArray<BenchFail> all = LotBench.FailsOf(build.Levels);
+            ReadOnlyArray<BenchFail> fails = ReadOnlyArray.CopyOf(all.Where((fail, index) => index == 0 || fail.Level.Id != all[0].Level.Id));
             ReadOnlyArray<BenchSample> samples = LotBench.NearMissSamples(fails);
 
             LotBenchFiles.Write(samples, fails, _folder);
+
+            Assert.True(fails.Select(fail => fail.Level.Id).Distinct().Count() >= 2, "The fail positions come from fewer than two levels.");
 
             Assert.Equal(LotBenchFiles.Csv(samples), File.ReadAllText(Path.Combine(_folder, LotBenchFiles.SamplesFileName), Encoding.UTF8));
             Assert.Equal(fails.Count, Directory.GetFiles(_folder, "*.pc-record.json").Length);

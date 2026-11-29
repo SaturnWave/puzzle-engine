@@ -24,6 +24,9 @@ namespace PuzzleCore.Tests.Gen
         {
             // Ranks ceil(0.5 x 3) = 2, ceil(0.95 x 3) = 3 and ceil(0.99 x 3) = 3.
             Assert.Equal(new NodePercentiles(3, new NodeCount(20), new NodeCount(30), new NodeCount(30), new NodeCount(30)), Of(new[] { 30, 10, 20 }));
+
+            // 0.95 x 12 = 11.4: the rank rounds up to 12, not to the nearest 11.
+            Assert.Equal(new NodePercentiles(12, new NodeCount(6), new NodeCount(12), new NodeCount(12), new NodeCount(12)), Of(Enumerable.Range(1, 12)));
             Assert.Equal(new NodePercentiles(1, new NodeCount(7), new NodeCount(7), new NodeCount(7), new NodeCount(7)), Of(new[] { 7 }));
         }
 
