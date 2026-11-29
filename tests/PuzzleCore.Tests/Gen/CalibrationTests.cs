@@ -54,7 +54,7 @@ namespace PuzzleCore.Tests.Gen
         {
             // The pack first, before any bot plays it: if the generator changed it, nothing below compares like with like
             // (TC25). Stop and ask.
-            SimBuild build = LotSim.Build(Pack, LotSim.FirstSlots(100), WorkerCount.EveryProcessor);
+            SimBuild build = LotSim.Build(Pack, LotSim.FirstSlots(100));
             string packPin = Sha256(PackLines(build));
             Assert.True(packPin == PackPin, "The calibration pack changed (pin " + packPin + "): stop and ask before re-pinning (TC25).");
 

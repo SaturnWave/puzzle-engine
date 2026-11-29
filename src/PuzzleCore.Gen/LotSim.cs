@@ -153,10 +153,13 @@ namespace PuzzleCore.Gen
 
         /// <summary>Builds the given slots of the pack and plays them: <see cref="Build"/>, then <see cref="Play"/>.</summary>
         public static SimPack Run(PackId pack, IReadOnlyList<LevelIndex> slots, SimSettings settings) =>
-            Play(Build(pack, slots, settings.Workers), settings);
+            Play(Build(pack, slots), settings);
 
-        /// <summary>The given slots of the pack, built in the given order. Refuses a pack id that leaves no room for a slot's level id.</summary>
-        public static SimBuild Build(PackId pack, IReadOnlyList<LevelIndex> slots, WorkerCount workers)
+        /// <summary>
+        /// The given slots as the pack holds them (<see cref="LotPackSequence"/>, which builds every slot before them too),
+        /// kept in the given order. Refuses a pack id that leaves no room for a slot's level id.
+        /// </summary>
+        public static SimBuild Build(PackId pack, IReadOnlyList<LevelIndex> slots)
         {
             var ids = new LevelId[slots.Count];
             for (int index = 0; index < slots.Count; index++)
@@ -166,9 +169,9 @@ namespace PuzzleCore.Gen
                     : throw new ArgumentException("The pack id leaves no room for the level id of slot " + slots[index].ToString() + ".", nameof(pack));
             }
 
-            var builds = new BuildResult[slots.Count];
-            InParallel(slots.Count, workers, index => builds[index] = LotPackBuilder.Build(pack, slots[index]));
-            return new SimBuild(pack, ReadOnlyArray.CopyOf(slots), ReadOnlyArray.Of(ids), ReadOnlyArray.Of(builds));
+            ReadOnlyArray<PackSlot> sequence = LotPackSequence.First(pack, slots.Count == 0 ? 0 : slots.Max(slot => slot.Value) + 1);
+            IEnumerable<BuildResult> builds = slots.Select(slot => sequence[slot.Value].Result);
+            return new SimBuild(pack, ReadOnlyArray.CopyOf(slots), ReadOnlyArray.Of(ids), ReadOnlyArray.CopyOf(builds));
         }
 
         /// <summary>Every built slot of the build played by the four profiles; a rejected slot keeps the builder's reason.</summary>

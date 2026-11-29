@@ -1,3 +1,5 @@
+using System;
+using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
 
@@ -27,24 +29,48 @@ namespace PuzzleCore.Jam
 
         public sealed record Built(BuiltLevel Level) : BuildResult;
 
-        public sealed record Rejected(BuildFailure Reason) : BuildResult;
+        public sealed record Rejected(BuildFailure Reason) : BuildResult
+        {
+            /// <summary>
+            /// For PlainRejected, the plain generator's reason for each of its tries, in try order; empty for
+            /// CoverRejected. A pack's build report lists them.
+            /// </summary>
+            public ReadOnlyArray<TryFailure> GeneratorTries { get; init; }
+        }
     }
 
     /// <summary>
     /// Builds campaign slot <c>index</c> of a pack from the content plan: the plain generator first,
-    /// then the coverer when the plan covers that slot. The single path used by the CLI, the
-    /// playtest client and (later) the offline pack writer, so they always agree.
+    /// then the coverer when the plan covers that slot. A pack's slots come from <see cref="LotPackSequence"/>,
+    /// which builds them in order with the novelty gate; the CLI, the playtest client and the pack writer use it,
+    /// so they always agree. Building one slot alone (<see cref="Build(PackId, LevelIndex)"/>) is for tools that
+    /// look at single slots: it differs from the pack's slot only where the gate refused a try.
     /// </summary>
     public static class LotPackBuilder
     {
-        public static BuildResult Build(PackId pack, LevelIndex index)
-        {
-            if (!(LotGenerator.Generate(pack, index, LotContentPlan.For(index)) is GenerateResult.Generated plain))
-            {
-                return new BuildResult.Rejected(BuildFailure.PlainRejected);
-            }
+        /// <summary>
+        /// The version of the levels this builder makes, stamped into every pack (Q29). Version 1 is the generator as it
+        /// stands since the pack writer (P7): the content plan, the plain generator with its novelty gate and the coverer
+        /// on the one deduction ladder. Any change that alters generated content bumps it, and old versions are not kept
+        /// runnable.
+        /// </summary>
+        public static GeneratorVersion GeneratorVersion => new GeneratorVersion(1);
 
-            GeneratedLot lot = plain.Lot;
+        /// <summary>The slot on its own, with no novelty window.</summary>
+        public static BuildResult Build(PackId pack, LevelIndex index) => Build(pack, index, NoveltyWindow.Empty);
+
+        /// <summary>The slot, novel against the levels in <paramref name="recent"/> (TC8).</summary>
+        public static BuildResult Build(PackId pack, LevelIndex index, NoveltyWindow recent) =>
+            LotGenerator.Generate(pack, index, LotContentPlan.For(index), recent) switch
+            {
+                GenerateResult.Generated plain => Covered(plain.Lot, pack, index),
+                GenerateResult.Rejected failed => new BuildResult.Rejected(BuildFailure.PlainRejected) { GeneratorTries = failed.Tries },
+                _ => throw new InvalidOperationException("GenerateResult is a closed set."),
+            };
+
+        /// <summary>The plain level as built, or with its covers when the content plan covers the slot.</summary>
+        private static BuildResult Covered(GeneratedLot lot, PackId pack, LevelIndex index)
+        {
             if (!LotContentPlan.CoversFor(index).TryGet(out CoverPlan? coverPlan))
             {
                 return new BuildResult.Built(new BuiltLevel(lot.Level, lot.PeakPar, lot.ParPath, Option.None<DeductionGrade.Graded>()));

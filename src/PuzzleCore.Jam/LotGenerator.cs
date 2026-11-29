@@ -36,6 +36,9 @@ namespace PuzzleCore.Jam
         SolverBudget,
         SlackOutOfBand,
         WitnessUnsolvable,
+
+        /// <summary>The try's level has the shape of one of the last levels built in the pack: the novelty gate (TC8).</summary>
+        NotNovel,
     }
 
     public abstract record GenerateResult
@@ -57,8 +60,9 @@ namespace PuzzleCore.Jam
     ///    already placed, so the blocking graph is acyclic by construction; favour spots that block a
     ///    later-leaving vehicle, for interlock;
     /// 3. put pillars only on cells no path crosses;
-    /// 4. gate on the blocked share at the start and on the slack (bays − PeakPar).
-    /// Try t uses colour sample ⌊t/4⌋ and layout t. Deterministic: same pack, level and plan, same level.
+    /// 4. gate on the blocked share at the start and on the slack (bays − PeakPar);
+    /// 5. gate on novelty: refuse a shape (<see cref="LotShape"/>) of one of the levels in the window (TC8).
+    /// Try t uses colour sample ⌊t/4⌋ and layout t. Deterministic: same pack, level, plan and window, same level.
     /// </summary>
     public static class LotGenerator
     {
@@ -68,7 +72,11 @@ namespace PuzzleCore.Jam
         /// <summary>How strongly placement favours spots that block a vehicle leaving later (per mille of draws).</summary>
         private const int BlockingPreference = 800;
 
-        public static GenerateResult Generate(PackId pack, LevelIndex index, LotPlan plan)
+        /// <summary>The slot on its own: no levels before it to be novel against.</summary>
+        public static GenerateResult Generate(PackId pack, LevelIndex index, LotPlan plan) => Generate(pack, index, plan, NoveltyWindow.Empty);
+
+        /// <summary>The slot, novel against the levels in <paramref name="recent"/>.</summary>
+        public static GenerateResult Generate(PackId pack, LevelIndex index, LotPlan plan, NoveltyWindow recent)
         {
             Seed seed = Seed.ForPack(pack);
             var failures = new List<TryFailure>();
@@ -76,7 +84,7 @@ namespace PuzzleCore.Jam
             {
                 Pcg32 palette = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Palette, pack, index, attempt / 4));
                 Pcg32 layout = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Layout, pack, index, attempt));
-                switch (TryOnce(plan, palette, layout))
+                switch (TryOnce(plan, palette, layout, recent))
                 {
                     case TryOutcome.Built built:
                         return new GenerateResult.Generated(new GeneratedLot(built.Level, built.Par.Peak, built.Par.Path, attempt + 1));
@@ -89,7 +97,7 @@ namespace PuzzleCore.Jam
             return new GenerateResult.Rejected(ReadOnlyArray.CopyOf(failures));
         }
 
-        private static TryOutcome TryOnce(LotPlan plan, Pcg32 palette, Pcg32 layout)
+        private static TryOutcome TryOnce(LotPlan plan, Pcg32 palette, Pcg32 layout, NoveltyWindow recent)
         {
             if (!ExitOrder(plan, palette).TryGet(out int[]? colours))
             {
@@ -123,7 +131,9 @@ namespace PuzzleCore.Jam
                 return Fail(TryFailure.LoaderRejected);
             }
 
-            return Grade(loaded.Level, plan);
+            TryOutcome graded = Grade(loaded.Level, plan);
+            bool repeatsAShape = graded is TryOutcome.Built built && recent.Holds(LotShape.Of(built.Level));
+            return repeatsAShape ? Fail(TryFailure.NotNovel) : graded;
         }
 
         /// <summary>Interlock and slack gates; the par search runs with the level's own bays as the ceiling.</summary>

@@ -37,12 +37,11 @@ namespace CoveredLot.Playtest.Game
             }
 
             PackId pack = PackId.Parse("campaign-jam").Or(default);
-            for (int index = 0; index < CampaignSlots; index++)
+            foreach (PackSlot slot in LotPackSequence.First(pack, CampaignSlots))
             {
-                var slot = new LevelIndex(index);
-                if (LotPackBuilder.Build(pack, slot) is BuildResult.Built built)
+                if (slot.Result is BuildResult.Built built)
                 {
-                    string name = "Level " + (index + 1).ToString(CultureInfo.InvariantCulture) + " · " + built.Level.Level.Size.ToString();
+                    string name = "Level " + (slot.Slot.Value + 1).ToString(CultureInfo.InvariantCulture) + " · " + built.Level.Level.Size.ToString();
                     if (built.Level.Deduction.TryGet(out PuzzleCore.Search.DeductionGrade.Graded? grade))
                     {
                         name += " · covered " + ContractNames.Of(grade.Rung);
