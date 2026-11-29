@@ -56,7 +56,7 @@ covered-lot/                           (Covered Lot's game repo, with its own Un
   Assets/SealedVials/  SealedVials.Client.asmdef    -> Shared.Client, PuzzleCore, PuzzleCore.Sort
 ```
 
-- **Layering:** `Sort` and `Jam` depend only on `PuzzleCore` and never on each other (nor would a later hybrid module). `Bot` references Core and Jam (P5); Sort is added when Sort's bots are built. `Validation` references Core and Jam (P6); Sort is added when the Sort module is built. `Gen` (net10.0, never shipped) references Core and Jam (P4) and Bot (P5, sim's driver), and the CLI references Gen, through which it also reaches Bot. Only the root namespace `PuzzleCore.Bot` is shared: the bot contracts, their fixed names and the run loop. Each game's bots live in its own namespace (Covered Lot: `PuzzleCore.Bot.Jam`) and stay that game's own, and a guard keeps game types out of the shared namespace (Q75). `PuzzleMeta` depends on nothing in the engine, holds no rules and is never referenced by Core, Sort, Jam, Bot or Validation. `PuzzleClient` references PuzzleCore (P8). Nothing under `src/` (except the Cloud Code adapter) references UnityEngine or UGS. Enforce this with the `UnityBoundApiPolicy` and the architecture guard tests.
+- **Layering:** `Sort` and `Jam` depend only on `PuzzleCore` and never on each other (nor would a later hybrid module). `Bot` references Core and Jam (P5); Sort is added when Sort's bots are built. `Validation` references Core and Jam (P6); Sort is added when the Sort module is built. `Gen` (net10.0, never shipped) references Core and Jam (P4) and Bot (P5, sim's driver), and the CLI references Gen, through which it also reaches Bot, and Validation (P6, `validate`). Only the root namespace `PuzzleCore.Bot` is shared: the bot contracts, their fixed names and the run loop. Each game's bots live in its own namespace (Covered Lot: `PuzzleCore.Bot.Jam`) and stay that game's own, and a guard keeps game types out of the shared namespace (Q75). `PuzzleMeta` depends on nothing in the engine, holds no rules and is never referenced by Core, Sort, Jam, Bot or Validation. `PuzzleClient` references PuzzleCore (P8). Nothing under `src/` (except the Cloud Code adapter) references UnityEngine or UGS. Enforce this with the `UnityBoundApiPolicy` and the architecture guard tests.
 - **Shared client package:** logic and plain building blocks only: the offer-screen logic, the analytics adapter, the game-session and day counters, input and the UI kit. Each game styles its own screens. The package has its own tests, which both Unity projects run. The first session to reach its Unity work creates it in the engine repo and names its folder; the other extends it additively (Covered Lot: P11).
 - **No extra runtime DLLs:** Core uses its own `ReadOnlyArray<T>` instead of `ImmutableArray<T>`, so `sync-engine.sh` does not have to stage System.Collections.Immutable for Unity.
 - **Portability:** the Cloud Code adapter is the only piece that depends on UGS. To move the server later, write a new adapter (for example an ASP.NET endpoint) around the same `IReplayValidator`.
@@ -121,8 +121,15 @@ public interface IPuzzleRules<TState, TMove, TRejection>    // TRejection: the g
 public enum RewindFence { None, AtReveal }   // AtReveal: never back past the last move that revealed a hidden cell.
                                              // Both games use AtReveal (Q3, Q19): Jam since Covered Lot's P1, and Sort
                                              // when its rules are built. None stays in the contract; no game uses it.
-// P6 (not in code yet): the "which cells are hidden now" query becomes a new optional interface next to
-// IPuzzleRules, so existing implementers keep compiling (TC6). Jam implements it; Insight's refusal reads it.
+public interface IInsightRules<TState> where TState : struct   // optional, next to IPuzzleRules (TC6; Covered Lot P6)
+{
+    InsightTiming InsightTiming { get; }                       // when Insight is allowed
+    bool IsHidden(in TState state, HiddenCell cell);           // started hidden, and no move has revealed it
+}
+public enum InsightTiming { AnyTime, InPlayOnly }              // Jam: InPlayOnly (Q27)
+// Optional, so existing implementers keep compiling. Jam implements it: its hidden cells are the covered vehicles still
+// in the lot. Under it an attempt refuses Insight, unspent, on any other cell, on a seen one and, under InPlayOnly,
+// outside play.
 
 public enum RandomPurpose { Layout, Palette, Scramble, Cover, Clues, Bot, Playout }  // names FIXED FOREVER
 // Pcg32, Seed and SeedDerivation are ported from Block.Core.Randomness (FNV-1a-64 over UTF-8 -> SplitMix64).
@@ -201,7 +208,7 @@ public sealed class Attempt<TState, TMove, TRejection>   // one attempt; the cli
     public StepResult<TRejection> Move(TMove move);
     public StepResult<TRejection> TakeSpare();               // once per attempt, on a fail only (Campaign only)
     public StepResult<TRejection> Rewind(MoveCount moves);   // 1 to RewindLimit moves, on a fail only (Campaign only)
-    public StepResult<TRejection> UseInsight(HiddenCell cell);
+    public StepResult<TRejection> UseInsight(HiddenCell cell);   // under IInsightRules: InsightUnavailable, unspent
     public StepResult<TRejection> Concede();
     public MoveCount RewindLimit { get; }    // min(MaxRewind, moves on the current line, and under AtReveal the moves
                                              // since the last move that revealed a hidden cell); ignores mode and outcome
@@ -274,15 +281,19 @@ public interface IBotPolicy<TState, TMove> {       // one game's way of choosing
 // on their own lot model (Q79).
 // Bot results only describe levels until the difficulty pass (Covered Lot: P10); from then on, bot gates may reject.
 
-public interface IReplayValidator { ReplayVerdict Validate(string recordJson); }   // in code; implemented in P6
-// Valid(Outcome, MoveCount moves, bool spareUsed) | Invalid(ActionIndex at, InvalidReason reason)
-// | UnknownLevel | UnsupportedVersion. (A Jam Failed(NoLegalMove) is Valid but logged as an engine fault.)
-// P6 looks the level up by pack id and level id, then compares the fingerprint (TC13): UnknownLevel for a level it
-// cannot find, UnsupportedVersion for a rulesVersion the engine does not implement.
-// Replay.Run(rules, start, mode, actions) gives ReplayReport(Verdict, Events, Final ExactKey) for golden replays.
+public interface IReplayValidator { ReplayVerdict Validate(string recordJson); }
+// Valid(Outcome, MoveCount moves, bool spareUsed) | Invalid(ActionIndex at, InvalidReason reason) | UnknownLevel
+// | UnsupportedVersion | Malformed(problems with their JSON paths). (A Jam Failed(NoLegalMove) is Valid but logged as
+// an engine fault.)
+// PuzzleCore.Validation's LotReplayValidator (Covered Lot P6) looks the level up by pack id and level id, then compares
+// the fingerprint (TC13): UnknownLevel for a level no source has, UnsupportedVersion for another pc-record format or a
+// rulesVersion the engine does not implement, Malformed for text that is not a record of its game. It never solves.
+// Until P7's packs, its sources are hand-made levels (the golden 6×6 board) and LotPackBuilder for slot ids.
+// Replay.Run(rules, start, mode, actions) gives ReplayReport(Verdict, Events, Final ExactKey) for golden replays;
+// Replay.Run(attempt, actions) leaves the caller the attempt (the validate command reads its final position).
 public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOutsideFail, RewindOutOfRange,
-                            BoosterInCompetitiveMode, InsightLimit, ActionAfterEnd }  // mode checked first; see §4
-// P6 adds InsightUnavailable at the end (Q27, TC13).
+                            BoosterInCompetitiveMode, InsightLimit, ActionAfterEnd,
+                            InsightUnavailable }  // add at the end only; the mode is checked first; see §4
 ```
 
 **Notes on the abstractions**
@@ -327,7 +338,7 @@ public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOu
 - **Insight (Q27, Q28):** one Insight shows one hidden cell (`UseInsight(cell)`), in Campaign only.
   - Covered Lot: it works only on a covered vehicle that is still in the lot and not yet seen, and only while the attempt is in play. A refused Insight is not spent; the refusal is a new value, `InsightUnavailable`, at the end of `InvalidReason` (TC13; P6).
   - Covered Lot: the player picks the cover, once per level. The engine checks the limit per attempt (`InsightLimit`), the client per level (Q28).
-  - Both refusals take a per-game input. Whether they bind Sealed Vials is decided in the Sealed Vials session's grilling (Q39).
+  - Both refusals take a per-game input (`IInsightRules`: the hidden cells and `InsightTiming`). Whether they bind Sealed Vials is decided in the Sealed Vials session's grilling (Q39).
 - **Records:** `ActionRecord` contains:
   - format `pc-record`, `formatVersion`, `game` (`Sort`/`Jam`), `mode` (the `PlayMode` name), level `{packId, levelId, fingerprint}` and `rulesVersion`. A pack's level ids have the form `{packId}-{slot:0000}` (TC14), built by `LevelId.For`, which refuses an id over 64 characters. The reader still accepts any id of lowercase letters, digits and '-', so hand-made levels outside a pack's slots keep their own: the golden 6×6 records use `six-by-six` (Q66);
   - the actions `Move`, `Rewind(n)`, `TakeSpare`, `UseInsight(HiddenCell)` and `Concede`, each with `sincePreviousMs` stamped by the client. Illegal moves cost nothing and are never recorded.
@@ -601,7 +612,7 @@ Covered Lot and Sealed Vials are built in parallel, each by its own Claude Code 
 | The deduction ladder in code: `LotClues` switched; `ForUnknownCount` and the third definition removed | Covered Lot session | P3 (delivered) | `LotClues` grades on the §2 ladder, steps included (Q57–Q61), and the covered sample is re-pinned. `DeductionRung` points to §2 and `DeductionRungs.ForUnknownCount` is gone. A Sort grader follows §2's text, steps included |
 | Grades: `PlanGrade`, `LevelGrade`, `LevelKind`, the presentation file, level ids `{packId}-{slot:0000}` | Covered Lot session | P4 (delivered) | `PlanGrade`, `LevelGrade` and `LevelKind` are in `PuzzleCore.Search`, with fixed names in `ContractNames`; `LevelId.For` builds slot ids; `PuzzleCore.Packs` writes and reads the presentation file. A Sort level is a Think level when it has sealed vials, and its grade has no `PeakPar` |
 | `PuzzleCore.Bot`, `BotRunner` and `sim` | Covered Lot session | P5 (delivered) | The root namespace holds `BotProfile`, `BotSearch` (`Limited`, `FullSolver`, `Habit`), `IBotPolicy`, `BotRunner`, `BotRun`, `BotStep`, `BotStreams` and `BotNames`, and `RunGuard` is in `PuzzleCore.Play`. Sort's profiles and bots are the Sealed Vials session's: they go in their own namespace, with their profile names appended to `BotProfileId`. `sim` and its reports are Covered Lot's (`PuzzleCore.Gen`) |
-| `PuzzleCore.Validation` (`IReplayValidator`), `InsightUnavailable`, the hidden-cell interface and `validate` | Covered Lot session | P6 | The interface is optional, so Sort's rules keep compiling without it (TC6). Whether the Insight refusals bind Sealed Vials is decided in its grilling |
+| `PuzzleCore.Validation` (`IReplayValidator`), `InsightUnavailable`, the hidden-cell interface and `validate` | Covered Lot session | P6 (delivered) | The interface (`IInsightRules`) is optional, so Sort's rules keep compiling without it (TC6). Whether the Insight refusals bind Sealed Vials is decided in its grilling. The validator reads Covered Lot's records; Sort's join with its module |
 | The JSON pack container, `generatorVersion`, the pack writer in `PuzzleCore.Gen` and the golden pack pin | Covered Lot session | P7 | Jam levels come from `LotPackBuilder` and `pc-lot` files. Sort uses the container once it is on `master` (Q29) |
 | `PuzzleMeta` and the client-rules project `src/PuzzleClient` (`Interstitials.After`) | Covered Lot session | P8 | The §7 sketches are the target; prices are inputs (Q43) |
 | `bench`, the default `NodeBudget`s and the PuzzleCore-family consumer compile test | Covered Lot session | P9 | No default budgets: every caller passes its own. Sort measures its own budgets as its core is built |
