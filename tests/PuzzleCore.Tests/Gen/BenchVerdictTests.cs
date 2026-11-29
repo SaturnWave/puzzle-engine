@@ -193,8 +193,8 @@ namespace PuzzleCore.Tests.Gen
         private static BenchEvidence Evidence()
         {
             BuiltLevel built = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, Plans.Golden, 1)[0].Result).Level;
-            IEnumerable<BenchLevel> levels = Enumerable.Range(0, 36).Select(slot => new BenchLevel(new LevelIndex(slot), Level, built));
-            var build = new BenchBuild(36, ReadOnlyArray.CopyOf(levels), ReadOnlyArray.Empty<BenchReject>(), new BuildBudgets(100, 1, new ClueChecks(100, 1), 0));
+            IEnumerable<BenchLevel> levels = Enumerable.Range(0, LotBenchPlan.CycleSlots).Select(slot => new BenchLevel(new LevelIndex(slot), Level, built));
+            var build = new BenchBuild(LotBenchPlan.CycleSlots, ReadOnlyArray.CopyOf(levels), ReadOnlyArray.Empty<BenchReject>(), new BuildBudgets(100, 1, new ClueChecks(100, 1), 0));
             ReadOnlyArray<TimedSamples> checks = ReadOnlyArray.CopyOf(LotBench.Checks.Select(check => Timed(check, 1)));
             var gate = new GateRun(Campaign, 1000, 990, 190, 0, 0, 0, 0, 0, 0, new BuildBudgets(1000, 0, ClueChecks.None, 0));
             return new BenchEvidence(build, checks, 200, ReadOnlyArray.CopyOf(Enumerable.Repeat(1L, 200)), Option.Some(1L), 0, gate);

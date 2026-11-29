@@ -11,30 +11,32 @@ using static PuzzleCore.Tests.Validation.ValidationRecords;
 namespace PuzzleCore.Tests.Gen
 {
     /// <summary>
-    /// The campaign's provisional plan (P10): every board within the shapes the bench pack measured (the content the
-    /// default budgets were set for, P9), Q13's aim for the covers, a version of its own, and the committed campaign pack,
-    /// which must be what the plan builds.
+    /// The campaign's provisional plan (P10): every setting one the bench pack measures the default budgets on (P9, and
+    /// P10's gate), Q13's aim for the covers, a version of its own, and the committed campaign pack, which must be what the
+    /// plan builds.
     /// </summary>
     public sealed class CampaignPlanTests
     {
         [Fact]
-        public void Every_slot_of_the_campaign_stays_within_the_shapes_the_bench_measured()
+        public void Every_setting_of_the_campaign_is_one_the_bench_measures()
         {
-            // The bench (P9) measured the budgets on 8x8 lots with 24 vehicles, 5-7 bays, 5 or 6 colours, slack up to 3 and
-            // 5 covers. Smaller lots, fewer vehicles and fewer bays make a smaller search; the campaign's own bench run (P10,
-            // "bench 0 500 --plan packs/jam/campaign-jam.plan.json") ran no budget out on its 4-bay boards.
-            LotPlan bench = LotBenchPlan.For(new LevelIndex(0));
-            int benchBays = LotBenchPlan.Shapes.Max(shape => shape.Bays);
-            int benchColours = LotBenchPlan.Shapes.Max(shape => shape.Colours);
+            // P10's gate: a setting outside the bench plan is added to the bench pack first. The bench measures the budgets at
+            // the caps (8x8, 24 vehicles, 5 covers), where a smaller lot, fewer vehicles or fewer covers make a smaller search,
+            // so the campaign's stay within them; its bays, colours, van shares, pillars, interlock gates and slack bands must
+            // each be ones the bench takes.
+            LotPlan[] bench = LotBenchPlan.Shapes.Select(shape => shape.Plan).Distinct().ToArray();
             foreach (LotSlotPlan slot in Plans.Campaign.Segments.SelectMany(segment => segment.Cycle))
             {
                 LotPlan plain = slot.Plain;
-                Assert.True(plain.Width <= bench.Width && plain.Height <= bench.Height, "a lot larger than the bench's");
-                Assert.True(plain.Sets <= bench.Sets, "more vehicles than the bench's");
-                Assert.True(plain.Bays <= benchBays, "more bays than the bench's most");
-                Assert.True(plain.Colours <= benchColours, "more colours than the bench's most");
-                Assert.True(plain.MaxSlack <= bench.MaxSlack, "more slack than the bench's most");
-                Assert.True(!slot.Covers.TryGet(out CoverPlan? covers) || covers.Covers <= LotBenchPlan.Covers, "more covers than the bench's");
+                string board = plain.ToString();
+                Assert.True(plain.Width <= LotBenchPlan.LotSide && plain.Height <= LotBenchPlan.LotSide, "a lot larger than the bench's: " + board);
+                Assert.True(plain.Sets * LotSolver.SetSize <= LotBenchPlan.Vehicles, "more vehicles than the bench's: " + board);
+                Assert.True(!slot.Covers.TryGet(out CoverPlan? covers) || covers.Covers <= LotBenchPlan.Covers, "more covers than the bench's: " + board);
+                Assert.True(bench.Any(measured => measured.Bays == plain.Bays && measured.MinSlack <= plain.MinSlack && plain.MaxSlack <= measured.MaxSlack), "bays or a slack band the bench does not take: " + board);
+                Assert.True(bench.Any(measured => measured.Colours == plain.Colours), "colours the bench does not take: " + board);
+                Assert.True(bench.Any(measured => measured.VanShare == plain.VanShare), "a van share the bench does not take: " + board);
+                Assert.True(bench.Any(measured => measured.Pillars == plain.Pillars), "pillars the bench does not take: " + board);
+                Assert.True(bench.Any(measured => measured.MinBlocked == plain.MinBlocked), "an interlock gate the bench does not take: " + board);
             }
         }
 
