@@ -101,6 +101,22 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
+        public void Bench_takes_each_gate_run_slots_kind_from_the_plan_for_the_greybox_estimate()
+        {
+            // Slot 0 is covered in this plan and plain in the golden plan, and the estimate needs a covered and a plain level.
+            string plan = PlanFile(
+                "{\"format\":\"pc-lot-plan\",\"formatVersion\":1,\"generatorVersion\":5,\"triesPerSlot\":20,"
+                + "\"boards\":[{\"name\":\"seven\",\"width\":7,\"height\":7,\"colours\":4,\"sets\":5,\"bays\":5,\"minSlack\":0,\"maxSlack\":1,\"vanShare\":200,\"pillars\":2,\"minBlocked\":500},"
+                + "{\"name\":\"five\",\"width\":5,\"height\":5,\"colours\":3,\"sets\":3,\"bays\":5,\"minSlack\":1,\"maxSlack\":2,\"vanShare\":0,\"pillars\":0,\"minBlocked\":300}],"
+                + "\"segments\":[{\"slots\":2,\"cycle\":[{\"board\":\"seven\",\"covers\":{\"count\":2,\"rung\":\"D1\",\"tags\":[\"Not\",\"Ahead\",\"Touch\"]}},{\"board\":\"five\"}]}]}");
+
+            CliResult bench = CliProcess.Run("bench", "0", "2", "--plan", plan);
+
+            Assert.Contains("\ngate campaign-jam: built 2 of 2 slots (1 covered), ", bench.Output, StringComparison.Ordinal);
+            Assert.Contains("; a covered level ", bench.Output, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void A_plan_file_that_cannot_be_read_says_so()
         {
             string missing = Path.Combine(_folder, "missing.plan.json");
