@@ -21,7 +21,7 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Bot'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam</PuzzleAllowedProjectReferences></PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Validation'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam</PuzzleAllowedProjectReferences></PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Gen'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam;PuzzleCore.Bot</PuzzleAllowedProjectReferences></PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Cli'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam;PuzzleCore.Bot;PuzzleCore.Gen</PuzzleAllowedProjectReferences></PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Cli'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam;PuzzleCore.Bot;PuzzleCore.Validation;PuzzleCore.Gen</PuzzleAllowedProjectReferences></PropertyGroup>
 
   <Target Name="PuzzleGuardProjectRules" BeforeTargets="CoreCompile">
     <ItemGroup>

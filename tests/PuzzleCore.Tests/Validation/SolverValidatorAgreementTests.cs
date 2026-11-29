@@ -124,7 +124,7 @@ namespace PuzzleCore.Tests.Validation
                             solvedMidGame++;
                             break;
                         case SolveResult<Exit>.Unsolvable when slot.Built.Level.VehicleCount - played.Count <= 8:
-                            Assert.False(HasAWinningLine(rules, attempt.Current), "The solver missed a winning line.");
+                            Assert.False(new EveryLine(rules).CanStillWin(attempt.Current), "The solver missed a winning line.");
                             unsolvableChecked++;
                             break;
                     }
@@ -175,19 +175,6 @@ namespace PuzzleCore.Tests.Validation
             }
 
             return illegal;
-        }
-
-        /// <summary>Every line of legal moves from the position, searched to its end.</summary>
-        private static bool HasAWinningLine(JamRules rules, LotState state)
-        {
-            if (rules.Evaluate(state) is Outcome.Won)
-            {
-                return true;
-            }
-
-            var moves = new List<Exit>();
-            rules.AppendLegalMoves(state, moves);
-            return moves.Any(move => HasAWinningLine(rules, Apply(rules, state, move)));
         }
 
         private sealed record SlotLevel(int Slot, BuiltLevel Built);

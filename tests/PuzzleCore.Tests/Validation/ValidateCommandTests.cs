@@ -1,0 +1,134 @@
+using System;
+using System.IO;
+using System.Linq;
+using PuzzleCore.Jam;
+using PuzzleCore.Randomness;
+using PuzzleCore.Records;
+using PuzzleCore.Tests.Support;
+using Xunit;
+using static PuzzleCore.Tests.Validation.ValidationRecords;
+
+namespace PuzzleCore.Tests.Validation
+{
+    /// <summary>
+    /// The validate command as a user runs it (P6, TC13): a line per record with its verdict, how a valid one ended and
+    /// whether its final position could still be won. Exit code 0 when every record is valid, 1 when one is refused, 2 for
+    /// a file that cannot be read, a malformed record or no record at all.
+    /// </summary>
+    public sealed class ValidateCommandTests : IDisposable
+    {
+        private readonly string _folder = Path.Combine(Path.GetTempPath(), "puzzle-validate-cli-" + Guid.NewGuid().ToString("N"));
+
+        public ValidateCommandTests() => Directory.CreateDirectory(_folder);
+
+        public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+        [Fact]
+        public void Validate_without_a_record_exits_2_with_the_usage()
+        {
+            CliResult result = CliProcess.Run("validate");
+
+            Assert.Equal(2, result.ExitCode);
+            Assert.Contains("PuzzleCore.Cli validate <record.json>...", result.Output, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Each_golden_record_is_judged_on_its_own_line()
+        {
+            string win = GoldenPath("six-by-six-win.pc-record.json");
+            string rescue = GoldenPath("six-by-six-rescue.pc-record.json");
+            string acrossReveal = GoldenPath("six-by-six-rewind-across-reveal.pc-record.json");
+
+            CliResult result = CliProcess.Run("validate", win, rescue, acrossReveal);
+
+            Assert.Equal(
+                (1, win + ": Valid, won, moves 9\n"
+                    + rescue + ": Valid, won, moves 9\n"
+                    + acrossReveal + ": Invalid at action 4: RewindOutOfRange\n"
+                    + "valid 2/3\n"),
+                (result.ExitCode, result.Output));
+        }
+
+        [Fact]
+        public void A_valid_record_says_how_it_ended_and_whether_its_position_could_still_be_won()
+        {
+            // On the 6×6 board, 1 then 8 leaves a game still in play that can no longer be won; 0, 3, 1, 8 fills the bays,
+            // and one spare bay can still win from there.
+            string conceded = Record("conceded", Move(0), Concede());
+            string leftWinnable = Record("left-winnable", Move(0), Move(3));
+            string leftLost = Record("left-lost", Move(1), Move(8));
+            string failed = Record("failed", Move(0), Move(3), Move(1), Move(8));
+            string spared = Record("spared", Move(0), Move(3), Move(1), Move(8), TakeSpare());
+            string concededAfterFail = Record("conceded-after-fail", Move(0), Move(3), Move(1), Move(8), Concede());
+
+            CliResult result = CliProcess.Run("validate", conceded, leftWinnable, leftLost, failed, spared, concededAfterFail);
+
+            Assert.Equal(
+                (0, conceded + ": Valid, conceded, moves 1, final position winnable\n"
+                    + leftWinnable + ": Valid, still in play (retry or quit), moves 2, final position winnable\n"
+                    + leftLost + ": Valid, still in play (retry or quit), moves 2, final position not winnable\n"
+                    + failed + ": Valid, failed (SlotsFull), moves 4, final position not winnable\n"
+                    + spared + ": Valid, still in play (retry or quit), moves 4, spare used, final position winnable\n"
+                    + concededAfterFail + ": Valid, conceded, moves 4, final position not winnable\n"
+                    + "valid 6/6\n"),
+                (result.ExitCode, result.Output));
+        }
+
+        [Fact]
+        public void A_record_of_a_built_slot_is_found()
+        {
+            // campaign-jam slot 24 is covered (D1); its par path wins.
+            BuiltLevel built = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(24))).Level;
+            string record = Saved(
+                "slot-24",
+                Write(CampaignJam, "campaign-jam-0024", built.Level, PlayMode.Campaign, built.ParPath.Select(exit => Move(exit.Piece.Value)).ToArray()));
+
+            CliResult result = CliProcess.Run("validate", record);
+
+            Assert.True(built.Level.IsCoveredLevel);
+            Assert.Equal((0, record + ": Valid, won, moves " + built.ParPath.Count + "\nvalid 1/1\n"), (result.ExitCode, result.Output));
+        }
+
+        [Fact]
+        public void A_refused_record_exits_1()
+        {
+            string unknown = Saved("unknown", Golden("six-by-six-win.pc-record.json").Replace("\"six-by-six\"", "\"seven-by-seven\"", StringComparison.Ordinal));
+            string unsupported = Saved("unsupported", Golden("six-by-six-win.pc-record.json").Replace("\"rulesVersion\": 1,", "\"rulesVersion\": 2,", StringComparison.Ordinal));
+
+            CliResult result = CliProcess.Run("validate", unknown, unsupported);
+
+            Assert.Equal(
+                (1, unknown + ": UnknownLevel\n" + unsupported + ": UnsupportedVersion\nvalid 0/2\n"),
+                (result.ExitCode, result.Output));
+        }
+
+        [Fact]
+        public void A_file_that_cannot_be_read_or_a_malformed_record_exits_2_and_the_worst_result_wins()
+        {
+            string malformed = Saved("malformed", Golden("six-by-six-win.pc-record.json").Replace("\"Jam\"", "\"Sort\"", StringComparison.Ordinal));
+            string missing = Path.Combine(_folder, "missing.pc-record.json");
+            string valid = GoldenPath("six-by-six-win.pc-record.json");
+
+            CliResult result = CliProcess.Run("validate", malformed, missing, valid);
+            string[] lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+            Assert.Equal(2, result.ExitCode);
+            Assert.Equal(4, lines.Length);
+            Assert.Equal(malformed + ": Malformed: $.game: expected \"Jam\"", lines[0]);
+            Assert.StartsWith(missing + ": cannot read: ", lines[1], StringComparison.Ordinal);
+            Assert.Equal(valid + ": Valid, won, moves 9", lines[2]);
+            Assert.Equal("valid 1/3", lines[3]);
+        }
+
+        /// <summary>A record of the golden 6×6 board with these actions, saved in the test's folder; returns its path.</summary>
+        private string Record(string name, params RecordAction<Exit>[] actions) =>
+            Saved(name, Write(PackId.Parse("golden-jam").Or(default), "six-by-six", SixBySixBoard(), PlayMode.Campaign, actions));
+
+        private string Saved(string name, string text)
+        {
+            string path = Path.Combine(_folder, name + ".pc-record.json");
+            File.WriteAllText(path, text);
+            return path;
+        }
+    }
+}
