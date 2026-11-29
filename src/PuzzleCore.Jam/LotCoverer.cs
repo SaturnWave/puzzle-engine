@@ -5,8 +5,14 @@ using PuzzleCore.Search;
 
 namespace PuzzleCore.Jam
 {
-    /// <summary>How many vehicles to cover (2-5) and the deduction rung the level must need (its hardest step).</summary>
-    public sealed record CoverPlan(int Covers, DeductionRung Rung);
+    /// <summary>
+    /// How many vehicles to cover (2-5), the deduction rung the level must need (its hardest step) and the tag families its
+    /// tags may come from: every family unless the plan says otherwise (P10).
+    /// </summary>
+    public sealed record CoverPlan(int Covers, DeductionRung Rung)
+    {
+        public TagFamilies TagFamilies { get; init; } = TagFamilies.All;
+    }
 
     /// <summary>
     /// A covered level that passed the no-guess certificate: its tags fix every cover (Unique), reasoning
@@ -79,7 +85,7 @@ namespace PuzzleCore.Jam
             // cover first (a Touch next to just one cover among them) and single-cover tags after. D1 and D2 come
             // from tags about one cover alone, so their slots shuffle all tags together: linking tags first would
             // only steer them to D3.
-            (List<LotClue> linking, List<LotClue> single) = TrueTags(plain, covered);
+            (List<LotClue> linking, List<LotClue> single) = TrueTags(plain, covered, plan.TagFamilies);
             List<LotClue> candidates = clustered
                 ? Shuffle(linking, clueStream).Concat(Shuffle(single, clueStream)).ToList()
                 : Shuffle(linking.Concat(single).ToList(), clueStream);
@@ -194,12 +200,19 @@ namespace PuzzleCore.Jam
         }
 
         /// <summary>
-        /// Every true tag that could inform a deduction, in a fixed order before shuffling, split into tags that
-        /// involve another cover (Touch next to a covered vehicle, Ahead against a covered blocker) and tags about
-        /// the tagged cover alone (Not, Ahead against an open blocker). The split only orders the search: LotClues
-        /// grades a Touch over one covered neighbour as a tag about that neighbour alone.
+        /// Every true tag of the allowed families that could inform a deduction, in a fixed order before shuffling, split
+        /// into tags that involve another cover (Touch next to a covered vehicle, Ahead against a covered blocker) and tags
+        /// about the tagged cover alone (Not, Ahead against an open blocker). The split only orders the search: LotClues
+        /// grades a Touch over one covered neighbour as a tag about that neighbour alone. Leaving a family out only drops
+        /// its tags, so with every family allowed the lists, and the shuffles that read them, are as they always were.
         /// </summary>
-        private static (List<LotClue> Linking, List<LotClue> Single) TrueTags(LotLevel plain, bool[] covered)
+        private static (List<LotClue> Linking, List<LotClue> Single) TrueTags(LotLevel plain, bool[] covered, TagFamilies families)
+        {
+            (List<LotClue> linking, List<LotClue> single) = EveryTrueTag(plain, covered);
+            return (linking.Where(families.Allows).ToList(), single.Where(families.Allows).ToList());
+        }
+
+        private static (List<LotClue> Linking, List<LotClue> Single) EveryTrueTag(LotLevel plain, bool[] covered)
         {
             var ledgerColours = new SortedSet<byte>();
             var levelColours = new SortedSet<byte>();

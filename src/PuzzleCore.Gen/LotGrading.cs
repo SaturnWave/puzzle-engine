@@ -38,14 +38,14 @@ namespace PuzzleCore.Gen
     public static class LotGrading
     {
         /// <summary>
-        /// Builds the slot alone (<see cref="LotPackBuilder"/>), for tools and tests, and grades it; a pack's slot is
-        /// graded from its sequence. DeadEnd runs 1,000 playouts, so a level takes about a tenth of a second. The pack id
-        /// must leave room for the slot's level id (<see cref="LevelId.For"/>).
+        /// Builds the slot of the plan alone (<see cref="LotPackBuilder"/>, its bot gates played by <see cref="LotGateBots"/>),
+        /// for tools and tests, and grades it; a pack's slot is graded from its sequence. DeadEnd runs 1,000 playouts, so a
+        /// level takes about a tenth of a second. The pack id must leave room for the slot's level id (<see cref="LevelId.For"/>).
         /// </summary>
-        public static LotGradeResult Grade(PackId pack, LevelIndex slot)
+        public static LotGradeResult Grade(PackId pack, LotContentPlan plan, LevelIndex slot)
         {
             LevelId id = RequiredId(pack, slot);
-            return Grade(id, pack, slot, LotPackBuilder.Build(pack, slot));
+            return Grade(id, pack, slot, LotPackBuilder.Build(pack, slot, plan, NoveltyWindow.Empty, LotGateBots.Instance));
         }
 
         /// <summary>Grades a slot as the pack built it (<see cref="LotPackSequence"/>); its id is required as above.</summary>

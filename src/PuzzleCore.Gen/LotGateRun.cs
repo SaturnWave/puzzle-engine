@@ -32,8 +32,12 @@ namespace PuzzleCore.Gen
     /// <summary>The engineering gate's run over a pack's first slots, as the pack holds them (P9, TC16).</summary>
     public static class LotGateRun
     {
-        /// <summary>The pack's first slots, built in order with the novelty gate (<see cref="LotPackSequence"/>).</summary>
-        public static ReadOnlyArray<PackSlot> Build(PackId pack, int count) => LotPackSequence.First(pack, count);
+        /// <summary>
+        /// The pack's first slots under the plan, built in order with the novelty gate and the plan's bot gates
+        /// (<see cref="LotPackSequence"/>, <see cref="LotGateBots"/>).
+        /// </summary>
+        public static ReadOnlyArray<PackSlot> Build(PackId pack, LotContentPlan plan, int count) =>
+            LotPackSequence.First(pack, plan, count, NoveltyWindow.Empty, LotGateBots.Instance);
 
         /// <summary>
         /// Checks every built level: its text loads back to the same text, a covered level's clues fix exactly one answer,

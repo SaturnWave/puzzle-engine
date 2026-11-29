@@ -4,6 +4,7 @@ using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 
 namespace PuzzleCore.Tests.Bot
 {
@@ -38,7 +39,7 @@ namespace PuzzleCore.Tests.Bot
             var levels = new List<CampaignLevel>();
             for (int slot = 0; slot < 100; slot++)
             {
-                if (LotPackBuilder.Build(Pack, new LevelIndex(slot)) is BuildResult.Built built)
+                if (LotPackBuilder.Build(Pack, new LevelIndex(slot), Plans.Golden) is BuildResult.Built built)
                 {
                     levels.Add(new CampaignLevel(slot, built.Level));
                 }

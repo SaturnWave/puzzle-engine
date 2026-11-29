@@ -4,6 +4,7 @@ using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
 using PuzzleCore.Tests.Jam;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -19,7 +20,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void The_campaigns_first_slots_pass_every_check()
         {
-            ReadOnlyArray<PackSlot> slots = LotGateRun.Build(Campaign, 30);
+            ReadOnlyArray<PackSlot> slots = LotGateRun.Build(Campaign, Plans.Golden, 30);
 
             GateRun run = LotGateRun.Check(Campaign, slots);
 
@@ -31,7 +32,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void A_wrong_peak_par_a_par_path_that_loses_and_clues_with_two_answers_are_each_counted()
         {
-            BuiltLevel good = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, 1)[0].Result).Level;
+            BuiltLevel good = Assert.IsType<BuildResult.Built>(LotGateRun.Build(Campaign, Plans.Golden, 1)[0].Result).Level;
             LotLevel twoAnswers = Boards.FreeCarsWithCoversOn(0, 1);
             var found = Assert.IsType<PeakParResult.Found>(LotSolver.PeakPar(twoAnswers, twoAnswers.Bays.AsCapacity, new NodeBudget(1_000_000)));
             // Free cars B R Y three times with four bays: B R B B, R R, Y Y Y wins with a peak of 4, though 3 bays can win.

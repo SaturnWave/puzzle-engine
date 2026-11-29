@@ -6,6 +6,7 @@ using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Tests.Jam;
+using PuzzleCore.Tests.Support;
 using PuzzleCore.Validation;
 using Xunit;
 using static PuzzleCore.Tests.Validation.ValidationRecords;
@@ -56,7 +57,7 @@ namespace PuzzleCore.Tests.Validation
         public void A_record_of_a_level_no_source_has_is_unknown()
         {
             // Without the golden board registered, nothing has golden-jam / six-by-six.
-            var validator = new LotReplayValidator(new LotSlotLevels());
+            var validator = new LotReplayValidator(new LotSlotLevels(Plans.Golden));
 
             Assert.Equal(Unknown, validator.Validate(Golden("six-by-six-win.pc-record.json")));
         }
@@ -98,7 +99,7 @@ namespace PuzzleCore.Tests.Validation
         public void A_slot_the_builder_rejects_has_no_level()
         {
             // campaign-jam slot 62 is rejected (HANDOFF §5).
-            Assert.IsType<BuildResult.Rejected>(LotPackBuilder.Build(CampaignJam, new LevelIndex(62)));
+            Assert.IsType<BuildResult.Rejected>(LotPackBuilder.Build(CampaignJam, new LevelIndex(62), Plans.Golden));
             string record = Write(CampaignJam, "campaign-jam-0062", BuiltSlot(5), PlayMode.Campaign);
 
             Assert.Equal(Unknown, Validator().Validate(record));
@@ -192,9 +193,9 @@ namespace PuzzleCore.Tests.Validation
             Assert.Equal("$.game", verdict.Problems.Single().Path);
         }
 
-        private static LotReplayValidator Validator() => new(GoldenSixBySix(), new LotSlotLevels());
+        private static LotReplayValidator Validator() => new(GoldenSixBySix(), new LotSlotLevels(Plans.Golden));
 
         private static LotLevel BuiltSlot(int slot) =>
-            Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot))).Level.Level;
+            Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot), Plans.Golden)).Level.Level;
     }
 }

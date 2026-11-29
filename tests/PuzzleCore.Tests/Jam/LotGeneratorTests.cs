@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Jam
@@ -18,7 +19,7 @@ namespace PuzzleCore.Tests.Jam
             {
                 var level = new LevelIndex(index);
 
-                Assert.Equal(TextOf(LotGenerator.Generate(TestPack, level, LotContentPlan.For(level))), TextOf(LotGenerator.Generate(TestPack, level, LotContentPlan.For(level))));
+                Assert.Equal(TextOf(LotGenerator.Generate(TestPack, level, Plans.Golden.For(level).Plain)), TextOf(LotGenerator.Generate(TestPack, level, Plans.Golden.For(level).Plain)));
             }
         }
 
@@ -29,7 +30,7 @@ namespace PuzzleCore.Tests.Jam
             for (int index = 0; index < 100; index++)
             {
                 var levelIndex = new LevelIndex(index);
-                LotPlan plan = LotContentPlan.For(levelIndex);
+                LotPlan plan = Plans.Golden.For(levelIndex).Plain;
                 switch (LotGenerator.Generate(TestPack, levelIndex, plan))
                 {
                     case GenerateResult.Generated generated:
@@ -63,7 +64,7 @@ namespace PuzzleCore.Tests.Jam
             for (int index = 0; index < 12; index++)
             {
                 var level = new LevelIndex(index);
-                texts.Add(TextOf(LotGenerator.Generate(pack, level, LotContentPlan.For(level))));
+                texts.Add(TextOf(LotGenerator.Generate(pack, level, Plans.Golden.For(level).Plain)));
             }
 
             string actual = Sha256(string.Join("\n---\n", texts));

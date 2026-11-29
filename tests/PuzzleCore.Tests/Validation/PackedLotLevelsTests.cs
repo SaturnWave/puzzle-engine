@@ -51,7 +51,7 @@ namespace PuzzleCore.Tests.Validation
             PackFile file = Campaign.Value;
 
             Assert.Equal(
-                (LotPackBuilder.GeneratorVersion, LotText.RulesVersion, PackVersion.First),
+                (Plans.Golden.GeneratorVersion, LotText.RulesVersion, PackVersion.First),
                 (file.GeneratorVersion, file.RulesVersion, file.PackVersion));
             Assert.Empty(file.Retired);
         }

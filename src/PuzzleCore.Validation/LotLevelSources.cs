@@ -76,22 +76,38 @@ namespace PuzzleCore.Validation
     }
 
     /// <summary>
-    /// Every pack's campaign slots, each built alone on demand by <see cref="LotPackBuilder"/>: "{packId}-{slot:0000}"
-    /// names that slot's level, and a slot the builder rejects has none. A slot built alone differs from the pack's where
-    /// the novelty gate refused a try. For tools and tests only: it accepts any pack id a record invents, and building a
-    /// level runs the generator. Never register it where records come from players: <see cref="PackedLotLevels"/> is the
-    /// server's source.
+    /// Every pack's campaign slots under one content plan, each built alone on demand by <see cref="LotPackBuilder"/>:
+    /// "{packId}-{slot:0000}" names that slot's level, and a slot the builder rejects, or one past the plan's end, has
+    /// none. A slot built alone differs from the pack's where the novelty gate refused a try. A slot with bot gates needs
+    /// the bots, which the caller hands in. For tools and tests only: it accepts any pack id a record invents, and
+    /// building a level runs the generator. Never register it where records come from players:
+    /// <see cref="PackedLotLevels"/> is the server's source.
     /// </summary>
     public sealed class LotSlotLevels : ILotLevelSource
     {
+        private readonly LotContentPlan _plan;
+        private readonly ILotGateBots _bots;
+
+        /// <summary>The plan's slots, for a plan without bot gates.</summary>
+        public LotSlotLevels(LotContentPlan plan)
+            : this(plan, NoGateBots.Instance)
+        {
+        }
+
+        public LotSlotLevels(LotContentPlan plan, ILotGateBots bots)
+        {
+            _plan = plan;
+            _bots = bots;
+        }
+
         public Option<LotLevel> Find(PackId pack, LevelId level)
         {
-            if (!SlotNamed(pack, level).TryGet(out LevelIndex slot))
+            if (!SlotNamed(pack, level).TryGet(out LevelIndex slot) || !_plan.Holds(slot))
             {
                 return Option.None<LotLevel>();
             }
 
-            return LotPackBuilder.Build(pack, slot) is BuildResult.Built built
+            return LotPackBuilder.Build(pack, slot, _plan, NoveltyWindow.Empty, _bots) is BuildResult.Built built
                 ? Option.Some(built.Level.Level)
                 : Option.None<LotLevel>();
         }

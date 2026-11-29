@@ -33,8 +33,8 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal(2, missingCount.ExitCode);
             Assert.Contains("PuzzleCore.Cli bench <benchCount> <gateCount> [outDir]", missingCount.Output, StringComparison.Ordinal);
-            Assert.Equal((2, "usage: bench <benchCount> <gateCount> [outDir]\n"), (badCount.ExitCode, badCount.Output));
-            Assert.Equal((2, "usage: bench <benchCount> <gateCount> [outDir]\n"), (negativeCount.ExitCode, negativeCount.Output));
+            Assert.Equal((2, "usage: bench <benchCount> <gateCount> [outDir] [--plan <plan.json>]\n"), (badCount.ExitCode, badCount.Output));
+            Assert.Equal((2, "usage: bench <benchCount> <gateCount> [outDir] [--plan <plan.json>]\n"), (negativeCount.ExitCode, negativeCount.Output));
         }
 
         [Fact]

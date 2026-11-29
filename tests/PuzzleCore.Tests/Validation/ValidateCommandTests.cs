@@ -42,7 +42,7 @@ namespace PuzzleCore.Tests.Validation
         public void A_record_of_a_given_pack_s_level_is_found()
         {
             PackId goldenGen = PackId.Parse("golden-gen").Or(default);
-            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(goldenGen, 1));
+            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(goldenGen, Plans.Golden, 1));
             string record = Saved("golden-gen-0", RecordOfBuiltSlot(goldenGen, 0));
 
             CliResult result = CliProcess.Run("validate", "--pack", pack, record);
@@ -54,8 +54,8 @@ namespace PuzzleCore.Tests.Validation
         public void A_given_pack_comes_before_the_embedded_one_of_its_id()
         {
             // A campaign-jam pack whose slot 0 is another level than the embedded pack's: its first try was refused.
-            BuiltLevel embedded = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(0))).Level;
-            GradedLotPack other = LotPackWriter.Build(CampaignJam, 1, NoveltyWindow.Empty.With(LotShape.Of(embedded.Level)));
+            BuiltLevel embedded = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(0), Plans.Golden)).Level;
+            GradedLotPack other = LotPackWriter.Build(CampaignJam, Plans.Golden, 1, NoveltyWindow.Empty.With(LotShape.Of(embedded.Level)));
             string pack = SavedPack("other-campaign.pack.json", other);
             string record = Saved("other-slot-0", Write(CampaignJam, "campaign-jam-0000", other.Levels[0].Built.Level, PlayMode.Campaign));
 
@@ -110,7 +110,7 @@ namespace PuzzleCore.Tests.Validation
         [Fact]
         public void Two_given_packs_of_one_id_exit_2()
         {
-            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), 1));
+            string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), Plans.Golden, 1));
 
             CliResult result = CliProcess.Run("validate", "--pack", pack, "--pack", pack, GoldenPath("six-by-six-win.pc-record.json"));
 
@@ -123,7 +123,7 @@ namespace PuzzleCore.Tests.Validation
         public void Validate_without_a_record_after_its_packs_prints_its_usage(bool withPack)
         {
             string[] arguments = withPack
-                ? new[] { "validate", "--pack", SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), 1)) }
+                ? new[] { "validate", "--pack", SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), Plans.Golden, 1)) }
                 : new[] { "validate", "--pack" };
 
             CliResult result = CliProcess.Run(arguments);
@@ -179,7 +179,7 @@ namespace PuzzleCore.Tests.Validation
         public void A_record_of_a_campaign_pack_level_is_found()
         {
             // campaign-jam slot 24 is covered (D1); its par path wins.
-            BuiltLevel built = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(24))).Level;
+            BuiltLevel built = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(24), Plans.Golden)).Level;
             string record = Saved(
                 "slot-24",
                 Write(CampaignJam, "campaign-jam-0024", built.Level, PlayMode.Campaign, built.ParPath.Select(exit => Move(exit.Piece.Value)).ToArray()));
@@ -308,7 +308,7 @@ namespace PuzzleCore.Tests.Validation
         /// <summary>A record with no actions of a slot the builder can build.</summary>
         private static string RecordOfBuiltSlot(PackId pack, int slot)
         {
-            LotLevel level = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack, new LevelIndex(slot))).Level.Level;
+            LotLevel level = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack, new LevelIndex(slot), Plans.Golden)).Level.Level;
             return Write(pack, pack.Value + "-" + slot.ToString("0000", CultureInfo.InvariantCulture), level, PlayMode.Campaign);
         }
 

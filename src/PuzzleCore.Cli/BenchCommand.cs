@@ -11,31 +11,37 @@ using PuzzleCore.Randomness;
 namespace PuzzleCore.Cli
 {
     /// <summary>
-    /// "bench &lt;benchCount&gt; &lt;gateCount&gt; [outDir]" (P9, TC16): measures the first benchCount slots of the bench
-    /// pack (<see cref="LotBench"/>) and runs the engineering gate's check of campaign-jam's first gateCount slots
-    /// (<see cref="LotGateRun"/>), then prints <see cref="BenchVerdict"/>'s judgement. Per check it prints the node counts
-    /// at p50, p95 and p99 and the largest, the default budget with the samples over it, and this machine's time per node;
-    /// then the fail screen's time on the phone, the generation rate, and the gate's verdict. With outDir it writes
-    /// <see cref="LotBenchFiles"/>' files, creating the folder first so a bad path fails at once. Exit code 0 when the gate
-    /// passes, 1 when it does not, 2 on bad arguments or an output folder it cannot make or write. Only the times vary
-    /// between runs.
+    /// "bench &lt;benchCount&gt; &lt;gateCount&gt; [outDir] [--plan &lt;plan.json&gt;]" (P9, TC16): measures the first
+    /// benchCount slots of the bench pack (<see cref="LotBench"/>) and runs the engineering gate's check of campaign-jam's
+    /// first gateCount slots under the content plan (the golden plan without the option, <see cref="PlanOption"/>; its bot
+    /// gates played, P10) (<see cref="LotGateRun"/>), then prints <see cref="BenchVerdict"/>'s judgement. Per check it
+    /// prints the node counts at p50, p95 and p99 and the largest, the default budget with the samples over it, and this
+    /// machine's time per node; then the fail screen's time on the phone, the generation rate, and the gate's verdict.
+    /// With outDir it writes <see cref="LotBenchFiles"/>' files, creating the folder first so a bad path fails at once.
+    /// Exit code 0 when the gate passes, 1 when it does not, 2 on bad arguments, a gate count past the plan's end or an
+    /// output folder it cannot make or write. Only the times vary between runs.
     /// </summary>
     internal static class BenchCommand
     {
         /// <summary>The greybox pack: 40 covered and 40 plain levels (Q31).</summary>
         private const int GreyboxLevels = 80;
 
-        private const string Usage = "usage: bench <benchCount> <gateCount> [outDir]\n";
+        private const string Usage = "usage: bench <benchCount> <gateCount> [outDir] [--plan <plan.json>]\n";
 
         private static readonly PackId GatePack = PackId.Parse("campaign-jam").TryGet(out PackId pack)
             ? pack
             : throw new InvalidOperationException("The campaign pack id is malformed.");
 
-        public static int Run(string benchText, string gateText, string? outDirectory, TextWriter output)
+        public static int Run(string benchText, string gateText, string? outDirectory, LotContentPlan plan, TextWriter output)
         {
             if (!TryCount(benchText, out int benchCount) || !TryCount(gateText, out int gateCount))
             {
                 output.Write(Usage);
+                return 2;
+            }
+
+            if (PlanOption.EndsBefore(plan, gateCount, output))
+            {
                 return 2;
             }
 
@@ -72,7 +78,18 @@ namespace PuzzleCore.Cli
             bool screenFits = WriteFailScreen(timed, output);
 
             clock.Restart();
-            ReadOnlyArray<PackSlot> slots = LotGateRun.Build(GatePack, gateCount);
+            ReadOnlyArray<PackSlot> slots;
+            try
+            {
+                slots = LotGateRun.Build(GatePack, plan, gateCount);
+            }
+            catch (InvalidOperationException fault)
+            {
+                // The bot gates play the bots while the gate run's slots are built (P10); a run that breaks the engine's rules says where.
+                output.Write("engine fault: " + fault.Message + "\n");
+                return 1;
+            }
+
             long buildTicks = clock.Elapsed.Ticks;
             GateRun gate = LotGateRun.Check(GatePack, slots);
             output.Write(GateLines(gate, buildTicks));

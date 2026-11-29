@@ -5,6 +5,7 @@ using System.Text;
 using PuzzleCore.Gen;
 using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -20,7 +21,7 @@ namespace PuzzleCore.Tests.Gen
         private const string PackPin = "40ebdc1135f07048e59ace261194d9e230f5335e523a0562661bf026a19786eb";
         private const string PresentationPin = "ca019739d71c5c06730c3a08599f6ae6e99c6913aea34c786ab88474763558bc";
 
-        private static readonly Lazy<GradedLotPack> Golden = new(() => LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), 100));
+        private static readonly Lazy<GradedLotPack> Golden = new(() => LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), Plans.Golden, 100));
 
         [Fact]
         public void The_golden_pack_matches_its_pin()
@@ -33,7 +34,7 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.True(
                 actual == PackPin,
-                "The golden pack changed (now " + actual + "): generated content changed. Bump LotPackBuilder.GeneratorVersion and ask before re-pinning (Q29, Q30).");
+                "The golden pack changed (now " + actual + "): generated content changed. Give packs/jam/golden/golden.plan.json a new generatorVersion and ask before re-pinning (Q29, Q30).");
         }
 
         [Fact]

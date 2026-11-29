@@ -1,0 +1,56 @@
+{
+  "format": "pc-lot-plan",
+  "formatVersion": 1,
+  "generatorVersion": 1,
+  "triesPerSlot": 20,
+  "boards": [
+    { "name": "five", "width": 5, "height": 5, "colours": 3, "sets": 3, "bays": 5, "minSlack": 1, "maxSlack": 2, "vanShare": 0, "pillars": 0, "minBlocked": 300 },
+    { "name": "six", "width": 6, "height": 6, "colours": 3, "sets": 4, "bays": 5, "minSlack": 1, "maxSlack": 2, "vanShare": 150, "pillars": 1, "minBlocked": 400 },
+    { "name": "seven", "width": 7, "height": 7, "colours": 4, "sets": 5, "bays": 5, "minSlack": 0, "maxSlack": 1, "vanShare": 200, "pillars": 2, "minBlocked": 500 },
+    { "name": "eight", "width": 8, "height": 8, "colours": 5, "sets": 7, "bays": 5, "minSlack": 0, "maxSlack": 1, "vanShare": 250, "pillars": 3, "minBlocked": 450 }
+  ],
+  "segments": [
+    { "slots": 5, "cycle": [ { "board": "five" } ] },
+    { "slots": 10, "cycle": [ { "board": "six" } ] },
+    { "slots": 5, "cycle": [ { "board": "seven" } ] },
+    {
+      "slots": 10,
+      "cycle": [
+        { "board": "seven" },
+        { "board": "seven" },
+        { "board": "seven" },
+        { "board": "seven" },
+        { "board": "seven", "covers": { "count": 2, "rung": "D1", "tags": [ "Not", "Ahead", "Touch" ] } }
+      ]
+    },
+    {
+      "slots": 10,
+      "cycle": [
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight", "covers": { "count": 2, "rung": "D1", "tags": [ "Not", "Ahead", "Touch" ] } }
+      ]
+    },
+    {
+      "slots": 20,
+      "cycle": [
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight", "covers": { "count": 3, "rung": "D2", "tags": [ "Not", "Ahead", "Touch" ] } }
+      ]
+    },
+    {
+      "cycle": [
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight" },
+        { "board": "eight", "covers": { "count": 4, "rung": "D3", "tags": [ "Not", "Ahead", "Touch" ] } }
+      ]
+    }
+  ]
+}

@@ -151,18 +151,19 @@ namespace PuzzleCore.Gen
             return Enumerable.Range(0, count).Select(slot => new LevelIndex(slot)).ToList();
         }
 
-        /// <summary>Builds the given slots of the pack and plays them: <see cref="Build"/>, then <see cref="Play"/>.</summary>
-        public static SimPack Run(PackId pack, IReadOnlyList<LevelIndex> slots, SimSettings settings) =>
-            Play(Build(pack, slots), settings);
+        /// <summary>Builds the given slots of the pack from the plan and plays them: <see cref="Build(PackId, LotContentPlan, IReadOnlyList{LevelIndex})"/>, then <see cref="Play"/>.</summary>
+        public static SimPack Run(PackId pack, LotContentPlan plan, IReadOnlyList<LevelIndex> slots, SimSettings settings) =>
+            Play(Build(pack, plan, slots), settings);
 
         /// <summary>
-        /// The given slots as the pack holds them (<see cref="LotPackSequence"/>, which builds every slot before them too),
-        /// kept in the given order. Refuses a pack id that leaves no room for a slot's level id.
+        /// The given slots as the pack holds them under the plan (<see cref="LotPackSequence"/>, which builds every slot
+        /// before them too, its bot gates played by <see cref="LotGateBots"/>), kept in the given order. Refuses a pack id
+        /// that leaves no room for a slot's level id, and a slot past the plan's end.
         /// </summary>
-        public static SimBuild Build(PackId pack, IReadOnlyList<LevelIndex> slots) => Build(pack, slots, NoveltyWindow.Empty);
+        public static SimBuild Build(PackId pack, LotContentPlan plan, IReadOnlyList<LevelIndex> slots) => Build(pack, plan, slots, NoveltyWindow.Empty);
 
-        /// <summary>As <see cref="Build(PackId, IReadOnlyList{LevelIndex})"/>, after the levels in <paramref name="before"/>, which a pack has none of.</summary>
-        public static SimBuild Build(PackId pack, IReadOnlyList<LevelIndex> slots, NoveltyWindow before)
+        /// <summary>As <see cref="Build(PackId, LotContentPlan, IReadOnlyList{LevelIndex})"/>, after the levels in <paramref name="before"/>, which a pack has none of.</summary>
+        public static SimBuild Build(PackId pack, LotContentPlan plan, IReadOnlyList<LevelIndex> slots, NoveltyWindow before)
         {
             var ids = new LevelId[slots.Count];
             for (int index = 0; index < slots.Count; index++)
@@ -172,7 +173,8 @@ namespace PuzzleCore.Gen
                     : throw new ArgumentException("The pack id leaves no room for the level id of slot " + slots[index].ToString() + ".", nameof(pack));
             }
 
-            ReadOnlyArray<PackSlot> sequence = LotPackSequence.First(pack, slots.Count == 0 ? 0 : slots.Max(slot => slot.Value) + 1, before);
+            int count = slots.Count == 0 ? 0 : slots.Max(slot => slot.Value) + 1;
+            ReadOnlyArray<PackSlot> sequence = LotPackSequence.First(pack, plan, count, before, LotGateBots.Instance);
             IEnumerable<BuildResult> builds = slots.Select(slot => sequence[slot.Value].Result);
             return new SimBuild(pack, ReadOnlyArray.CopyOf(slots), ReadOnlyArray.Of(ids), ReadOnlyArray.CopyOf(builds));
         }
@@ -215,6 +217,24 @@ namespace PuzzleCore.Gen
             PlayProfile(pack, slot, built, LotBots.Greedy, new SimSettings(new WorkerCount(1), WithFailCauses: false)).WonPerMille;
 
         /// <summary>
+        /// A profile's Won per mille over its 200 runs on a built level, the runs spread over up to
+        /// <paramref name="workers"/> threads: the figure <see cref="PlayProfile"/> gives, without the near misses sim also
+        /// works out. The bot gates (P10) ask it of every level they judge. An engine fault in a run is reported as
+        /// <see cref="PlayProfile"/> reports it.
+        /// </summary>
+        public static PerMille WonPerMille(PackId pack, LevelIndex slot, BuiltLevel built, BotProfile profile, WorkerCount workers)
+        {
+            if (profile.Search is BotSearch.FullSolver)
+            {
+                return PlayProfile(pack, slot, built, profile, new SimSettings(new WorkerCount(1), WithFailCauses: false)).WonPerMille;
+            }
+
+            var won = new bool[RunsPerProfile];
+            InParallel(RunsPerProfile, workers, run => won[run] = EndOfRunNamed(pack, slot, built, profile, run) == BotEndReason.Won);
+            return PerMille.Of(won.Count(isWon => isWon), RunsPerProfile);
+        }
+
+        /// <summary>
         /// One profile's 200 runs on a built level, keyed by the pack and slot it was built for. With the settings'
         /// WithFailCauses, Planner3's failed runs also get their fail cause.
         /// </summary>
@@ -255,10 +275,28 @@ namespace PuzzleCore.Gen
             }
         }
 
-        private static SimRun RunOnce(PackId pack, LevelIndex slot, BuiltLevel built, BotProfile profile, int run, SimSettings settings, bool withFailCause)
+        /// <summary>How one run ended; an engine fault in it is reported with the slot, the profile and the run, as <see cref="RunNamed"/> does.</summary>
+        private static BotEndReason EndOfRunNamed(PackId pack, LevelIndex slot, BuiltLevel built, BotProfile profile, int run)
+        {
+            try
+            {
+                return Played(pack, slot, built, profile, run, LotBots.PolicyFor(profile, built)).EndReason;
+            }
+            catch (InvalidOperationException fault)
+            {
+                throw new InvalidOperationException(
+                    "Slot " + slot.ToString() + ", " + profile.Name + ", run " + run.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": " + fault.Message,
+                    fault);
+            }
+        }
+
+        /// <summary>
+        /// One run played to its end with the policy given, which keeps what it reads and guesses (so every run needs a new
+        /// one); on a Jam level the run ends Won or SlotsFull, and any other end is an engine fault.
+        /// </summary>
+        private static BotRun<LotState, Exit, ExitRejection> Played(PackId pack, LevelIndex slot, BuiltLevel built, BotProfile profile, int run, LotBotPolicy policy)
         {
             LotLevel level = built.Level;
-            LotBotPolicy policy = LotBots.PolicyFor(profile, built);
             BotRun<LotState, Exit, ExitRejection> played = BotRunner.Run(
                 new JamRules(level), LotState.Start(level), profile, policy, BotStreams.For(pack, slot, profile, run), LotBots.MoveCapFor(level));
             if (played.EndReason is not (BotEndReason.Won or BotEndReason.SlotsFull))
@@ -266,6 +304,14 @@ namespace PuzzleCore.Gen
                 throw new InvalidOperationException("A Jam bot run ended " + BotNames.Of(played.EndReason) + ".");
             }
 
+            return played;
+        }
+
+        private static SimRun RunOnce(PackId pack, LevelIndex slot, BuiltLevel built, BotProfile profile, int run, SimSettings settings, bool withFailCause)
+        {
+            LotLevel level = built.Level;
+            LotBotPolicy policy = LotBots.PolicyFor(profile, built);
+            BotRun<LotState, Exit, ExitRejection> played = Played(pack, slot, built, profile, run, policy);
             var solver = new LotPositionSolver(level);
             Option<NearMiss> nearMiss = played.NearMissWith(solver, settings.NearMissBudget);
             if (nearMiss.TryGet(out NearMiss? found) && found is NearMiss.Unknown)

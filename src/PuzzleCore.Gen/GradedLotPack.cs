@@ -23,13 +23,14 @@ namespace PuzzleCore.Gen
     /// </summary>
     public sealed class GradedLotPack
     {
-        public GradedLotPack(PackId pack, IEnumerable<GradedLot> levels)
-            : this(pack, levels, Enumerable.Empty<RejectedSlot>())
+        public GradedLotPack(PackId pack, GeneratorVersion generatorVersion, IEnumerable<GradedLot> levels)
+            : this(pack, generatorVersion, levels, Enumerable.Empty<RejectedSlot>())
         {
         }
 
-        public GradedLotPack(PackId pack, IEnumerable<GradedLot> levels, IEnumerable<RejectedSlot> rejected)
+        public GradedLotPack(PackId pack, GeneratorVersion generatorVersion, IEnumerable<GradedLot> levels, IEnumerable<RejectedSlot> rejected)
         {
+            GeneratorVersion = generatorVersion;
             Levels = ReadOnlyArray.CopyOf(levels);
             foreach (GradedLot level in Levels)
             {
@@ -46,6 +47,9 @@ namespace PuzzleCore.Gen
         }
 
         public PackId Pack => Presentation.Pack;
+
+        /// <summary>The version of the plan and generator that built the levels (Q29), which the pack's header carries.</summary>
+        public GeneratorVersion GeneratorVersion { get; }
 
         public ReadOnlyArray<GradedLot> Levels { get; }
 

@@ -6,6 +6,7 @@ using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using Xunit;
 using static PuzzleCore.Tests.Jam.Boards;
 
@@ -57,7 +58,7 @@ namespace PuzzleCore.Tests.Jam
                 PackId pack = PackId.Parse(packText).Or(default);
                 for (int index = 0; index < 30; index++)
                 {
-                    if (!(LotGenerator.Generate(pack, new LevelIndex(index), LotContentPlan.For(new LevelIndex(index))) is GenerateResult.Generated generated))
+                    if (!(LotGenerator.Generate(pack, new LevelIndex(index), Plans.Golden.For(new LevelIndex(index)).Plain) is GenerateResult.Generated generated))
                     {
                         continue;
                     }
@@ -79,7 +80,7 @@ namespace PuzzleCore.Tests.Jam
             PackId pack = PackId.Parse("solver-tight").Or(default);
             for (int index = 0; index < 20; index++)
             {
-                var generated = Assert.IsType<GenerateResult.Generated>(LotGenerator.Generate(pack, new LevelIndex(index), LotContentPlan.For(new LevelIndex(index))));
+                var generated = Assert.IsType<GenerateResult.Generated>(LotGenerator.Generate(pack, new LevelIndex(index), Plans.Golden.For(new LevelIndex(index)).Plain));
                 int below = generated.Lot.PeakPar.Value - 1;
 
                 Assert.IsType<SolveResult<Exit>.Unsolvable>(LotSolver.Solve(generated.Lot.Level, new CapacityCount(below), Budget));

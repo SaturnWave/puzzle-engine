@@ -1,5 +1,5 @@
 using System;
-using PuzzleCore.Packs;
+using System.Collections.Generic;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
 
@@ -17,8 +17,14 @@ namespace PuzzleCore.Jam
     /// <summary>Why a campaign slot has no level. The pack builder must handle it (skip or regenerate), never hide it.</summary>
     public enum BuildFailure
     {
+        /// <summary>No try of the plain generator built a level.</summary>
         PlainRejected,
+
+        /// <summary>The coverer could not cover the slot's plain level.</summary>
         CoverRejected,
+
+        /// <summary>Tries built levels, and the slot's bot gates refused every one of them (P10); other tries may have failed before the gates.</summary>
+        GatesRejected,
     }
 
     public abstract record BuildResult
@@ -32,48 +38,91 @@ namespace PuzzleCore.Jam
         public sealed record Rejected(BuildFailure Reason) : BuildResult
         {
             /// <summary>
-            /// For PlainRejected, the plain generator's reason for each of its tries, in try order; empty for
-            /// CoverRejected. A pack's build report lists them.
+            /// For PlainRejected and GatesRejected, the reason each try failed, in try order, the bot gates' refusals among
+            /// them; empty for CoverRejected. A pack's build report lists them.
             /// </summary>
             public ReadOnlyArray<TryFailure> GeneratorTries { get; init; }
         }
     }
 
     /// <summary>
-    /// Builds campaign slot <c>index</c> of a pack from the content plan: the plain generator first,
-    /// then the coverer when the plan covers that slot. A pack's slots come from <see cref="LotPackSequence"/>,
-    /// which builds them in order with the novelty gate; the CLI, the playtest client and the pack writer use it,
-    /// so they always agree. Building one slot alone (<see cref="Build(PackId, LevelIndex)"/>) is for tools that
-    /// look at single slots: it differs from the pack's slot only where the gate refused a try.
+    /// Builds campaign slot <c>index</c> of a pack from its slot plan: the plain generator first, then the coverer when the
+    /// plan covers that slot, then the slot's bot gates (P10). A pack's slots come from <see cref="LotPackSequence"/>, which
+    /// builds them in order with the novelty gate; the CLI and the pack writer use it, so they always agree, and the
+    /// playtest client loads the pack the writer wrote. Building one slot alone is for tools that look at single slots
+    /// (with no novelty window; a slot with bot gates needs the bots,
+    /// <see cref="Build(PackId, LevelIndex, LotContentPlan, NoveltyWindow, ILotGateBots)"/>): it differs from the pack's
+    /// slot only where the novelty gate refused a try.
     /// </summary>
     public static class LotPackBuilder
     {
+        /// <summary>The slot on its own, with no novelty window, for a slot without bot gates (a gated one throws: it needs the bots).</summary>
+        public static BuildResult Build(PackId pack, LevelIndex index, LotContentPlan plan) =>
+            Build(pack, index, plan, NoveltyWindow.Empty, NoGateBots.Instance);
+
+        /// <summary>The slot of the plan, novel against the levels in <paramref name="recent"/> (TC8), for a slot without bot gates.</summary>
+        public static BuildResult Build(PackId pack, LevelIndex index, LotContentPlan plan, NoveltyWindow recent) =>
+            Build(pack, index, plan, recent, NoGateBots.Instance);
+
         /// <summary>
-        /// The version of the levels this builder makes, stamped into every pack (Q29). Version 1 is the generator as it
-        /// stands since the pack writer (P7): the content plan, the plain generator with its novelty gate and the coverer
-        /// on the one deduction ladder. Any change that alters generated content bumps it, and old versions are not kept
-        /// runnable.
+        /// The slot of the content plan, novel against the levels in <paramref name="recent"/> (TC8), with its bot gates
+        /// played by <paramref name="bots"/>. A slot past the plan's end has no plan: ArgumentOutOfRangeException.
         /// </summary>
-        public static GeneratorVersion GeneratorVersion => new GeneratorVersion(1);
-
-        /// <summary>The slot on its own, with no novelty window.</summary>
-        public static BuildResult Build(PackId pack, LevelIndex index) => Build(pack, index, NoveltyWindow.Empty);
-
-        /// <summary>The slot, novel against the levels in <paramref name="recent"/> (TC8).</summary>
-        public static BuildResult Build(PackId pack, LevelIndex index, NoveltyWindow recent) =>
-            Build(pack, index, LotContentPlan.For(index), LotContentPlan.CoversFor(index), recent);
+        public static BuildResult Build(PackId pack, LevelIndex index, LotContentPlan plan, NoveltyWindow recent, ILotGateBots bots) =>
+            Build(pack, index, plan.For(index), plan.TriesPerSlot, recent, bots);
 
         /// <summary>
-        /// The slot built from the given plan instead of the content plan's: the same plain generator and coverer. The
-        /// bench (P9) builds its own pack this way.
+        /// The slot built from the given plan instead of a content plan's, with the generator's usual tries and no bot gates.
+        /// The bench (P9) builds its own pack this way.
         /// </summary>
         public static BuildResult Build(PackId pack, LevelIndex index, LotPlan plan, Option<CoverPlan> covers, NoveltyWindow recent) =>
-            LotGenerator.Generate(pack, index, plan, recent) switch
+            Build(pack, index, new LotSlotPlan(plan, covers, LotGates.None), LotGenerator.TriesPerSlot, recent, NoGateBots.Instance);
+
+        /// <summary>
+        /// The slot built from its slot plan, with <paramref name="tries"/> tries (at least one). The plain generator's tries
+        /// run in order; each level a try builds is covered when the slot is covered, then judged by the slot's bot gates,
+        /// and the first that passes is the slot's level. A level the gates refuse counts as a failed try, and the next try
+        /// runs. A cover rejection ends the slot, as the coverer has had its own tries; its <c>GeneratorTries</c> stay empty,
+        /// as on every cover rejection, even after gate refusals. So with no gates the slot's level is the first plain level
+        /// the generator builds, covered: the build before P10.
+        /// </summary>
+        public static BuildResult Build(PackId pack, LevelIndex index, LotSlotPlan slot, int tries, NoveltyWindow recent, ILotGateBots bots)
+        {
+            if (tries < 1)
             {
-                GenerateResult.Generated plain => WithCovers(plain.Lot, pack, index, covers),
-                GenerateResult.Rejected failed => new BuildResult.Rejected(BuildFailure.PlainRejected) { GeneratorTries = failed.Tries },
-                _ => throw new InvalidOperationException("GenerateResult is a closed set."),
-            };
+                throw new ArgumentOutOfRangeException(nameof(tries), tries, "A slot gets at least one try.");
+            }
+
+            var failures = new List<TryFailure>();
+            bool gatesRefused = false;
+            foreach (LotTry attempt in LotGenerator.Tries(pack, index, slot.Plain, recent, tries))
+            {
+                switch (attempt)
+                {
+                    case LotTry.Failed failed:
+                        failures.Add(failed.Reason);
+                        break;
+                    case LotTry.Built plain:
+                        BuildResult result = WithCovers(plain.Lot, pack, index, slot.Covers);
+                        Option<TryFailure> refusal = result is BuildResult.Built built
+                            ? slot.Gates.FirstFailure(bots, pack, index, built.Level)
+                            : Option.None<TryFailure>();
+                        if (!refusal.TryGet(out TryFailure gate))
+                        {
+                            return result;
+                        }
+
+                        failures.Add(gate);
+                        gatesRefused = true;
+                        break;
+                    default:
+                        throw new InvalidOperationException("LotTry is a closed set.");
+                }
+            }
+
+            BuildFailure reason = gatesRefused ? BuildFailure.GatesRejected : BuildFailure.PlainRejected;
+            return new BuildResult.Rejected(reason) { GeneratorTries = ReadOnlyArray.CopyOf(failures) };
+        }
 
         /// <summary>The plain level as built, or with its covers when the plan covers the slot.</summary>
         private static BuildResult WithCovers(GeneratedLot lot, PackId pack, LevelIndex index, Option<CoverPlan> covers)

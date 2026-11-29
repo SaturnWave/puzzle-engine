@@ -58,7 +58,7 @@ namespace PuzzleCore.Tests.Gen
             PackFile pack = Assert.IsType<PackReadResult.Read>(PackJson.Read(File.ReadAllText(Path.Combine(_folder, "campaign-jam.pack.json")))).File;
             PackLevel level = Assert.Single(pack.Levels);
             Assert.Equal(File.ReadAllText(Path.Combine(_folder, "campaign-jam-0000.pc-lot")), level.Text);
-            Assert.Equal(LotText.Write(Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack.Pack, new LevelIndex(0))).Level.Level), level.Text);
+            Assert.Equal(LotText.Write(Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(pack.Pack, new LevelIndex(0), Plans.Golden)).Level.Level), level.Text);
         }
 
         [Fact]
@@ -88,8 +88,8 @@ namespace PuzzleCore.Tests.Gen
             CliResult badCount = CliProcess.Run("gen", "campaign-jam", "many");
             CliResult badPack = CliProcess.Run("gen", "Campaign Jam", "1");
 
-            Assert.Equal((2, "usage: gen <packId> <count> [outDir]\n"), (badCount.ExitCode, badCount.Output));
-            Assert.Equal((2, "usage: gen <packId> <count> [outDir]\n"), (badPack.ExitCode, badPack.Output));
+            Assert.Equal((2, "usage: gen <packId> <count> [outDir] [--plan <plan.json>]\n"), (badCount.ExitCode, badCount.Output));
+            Assert.Equal((2, "usage: gen <packId> <count> [outDir] [--plan <plan.json>]\n"), (badPack.ExitCode, badPack.Output));
         }
     }
 }

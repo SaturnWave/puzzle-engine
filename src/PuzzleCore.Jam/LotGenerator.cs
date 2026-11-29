@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using PuzzleCore.Randomness;
@@ -39,6 +40,30 @@ namespace PuzzleCore.Jam
 
         /// <summary>The try's level has the shape of one of the last levels built in the pack: the novelty gate (TC8).</summary>
         NotNovel,
+
+        /// <summary>The bot gates (P10, <see cref="LotGates"/>): Greedy won the try's level more often than the slot's greedy cap.</summary>
+        GreedyAboveCap,
+
+        /// <summary>The bot gates: Planner1 won the try's level less often than the slot's novice floor.</summary>
+        Planner1BelowFloor,
+
+        /// <summary>The bot gates: Planner3 won the try's level less often than the bottom of the slot's band.</summary>
+        Planner3BelowBand,
+
+        /// <summary>The bot gates: Planner3 won the try's level more often than the top of the slot's band.</summary>
+        Planner3AboveBand,
+    }
+
+    /// <summary>One try of the plain generator: the level it built, or why it failed. Closed set.</summary>
+    public abstract record LotTry
+    {
+        private LotTry()
+        {
+        }
+
+        public sealed record Built(GeneratedLot Lot) : LotTry;
+
+        public sealed record Failed(TryFailure Reason) : LotTry;
     }
 
     public abstract record GenerateResult
@@ -66,6 +91,7 @@ namespace PuzzleCore.Jam
     /// </summary>
     public static class LotGenerator
     {
+        /// <summary>The tries a slot gets when nothing else says how many (P9's explicit builds); a content plan sets its own.</summary>
         public const int TriesPerSlot = 20;
         private static readonly NodeBudget SolveBudget = LotBudgets.PeakPar;
 
@@ -75,26 +101,54 @@ namespace PuzzleCore.Jam
         /// <summary>The slot on its own: no levels before it to be novel against.</summary>
         public static GenerateResult Generate(PackId pack, LevelIndex index, LotPlan plan) => Generate(pack, index, plan, NoveltyWindow.Empty);
 
-        /// <summary>The slot, novel against the levels in <paramref name="recent"/>.</summary>
+        /// <summary>The slot, novel against the levels in <paramref name="recent"/>: the first of its <see cref="TriesPerSlot"/> tries that builds.</summary>
         public static GenerateResult Generate(PackId pack, LevelIndex index, LotPlan plan, NoveltyWindow recent)
         {
-            Seed seed = Seed.ForPack(pack);
             var failures = new List<TryFailure>();
-            for (int attempt = 0; attempt < TriesPerSlot; attempt++)
+            foreach (LotTry attempt in Tries(pack, index, plan, recent, TriesPerSlot))
             {
-                Pcg32 palette = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Palette, pack, index, attempt / 4));
-                Pcg32 layout = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Layout, pack, index, attempt));
-                switch (TryOnce(plan, palette, layout, recent))
+                switch (attempt)
                 {
-                    case TryOutcome.Built built:
-                        return new GenerateResult.Generated(new GeneratedLot(built.Level, built.Par.Peak, built.Par.Path, attempt + 1));
-                    case TryOutcome.Failed failed:
+                    case LotTry.Built built:
+                        return new GenerateResult.Generated(built.Lot);
+                    case LotTry.Failed failed:
                         failures.Add(failed.Reason);
                         break;
                 }
             }
 
             return new GenerateResult.Rejected(ReadOnlyArray.CopyOf(failures));
+        }
+
+        /// <summary>
+        /// The slot's tries 0 to <paramref name="count"/> - 1, made one by one as they are asked for, each built or failed
+        /// on its own: a caller that keeps a level asks for no more.
+        /// </summary>
+        public static IEnumerable<LotTry> Tries(PackId pack, LevelIndex index, LotPlan plan, NoveltyWindow recent, int count)
+        {
+            if (count < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(count), count, "A slot gets at least one try.");
+            }
+
+            return TriesOf(pack, index, plan, recent, count);
+        }
+
+        /// <summary>The tries themselves, apart from <see cref="Tries"/> so that a wrong count is refused when it is given.</summary>
+        private static IEnumerable<LotTry> TriesOf(PackId pack, LevelIndex index, LotPlan plan, NoveltyWindow recent, int count)
+        {
+            Seed seed = Seed.ForPack(pack);
+            for (int attempt = 0; attempt < count; attempt++)
+            {
+                Pcg32 palette = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Palette, pack, index, attempt / 4));
+                Pcg32 layout = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Layout, pack, index, attempt));
+                yield return TryOnce(plan, palette, layout, recent) switch
+                {
+                    TryOutcome.Built built => new LotTry.Built(new GeneratedLot(built.Level, built.Par.Peak, built.Par.Path, attempt + 1)),
+                    TryOutcome.Failed failed => new LotTry.Failed(failed.Reason),
+                    _ => throw new InvalidOperationException("TryOutcome is a closed set."),
+                };
+            }
         }
 
         private static TryOutcome TryOnce(LotPlan plan, Pcg32 palette, Pcg32 layout, NoveltyWindow recent)

@@ -14,4 +14,9 @@
     <ProjectReference Include="..\..\src\PuzzleCore.Jam\PuzzleCore.Jam.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The campaign pack as the repository holds it (P10): the playtest plays what the game ships. -->
+    <EmbeddedResource Include="..\..\packs\jam\campaign-jam.pack.json" LogicalName="CoveredLot.Playtest.packs.campaign-jam.pack.json" />
+  </ItemGroup>
+
 </Project>

@@ -23,8 +23,8 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal(2, missingCount.ExitCode);
             Assert.Contains("PuzzleCore.Cli sim <packId> <count> [outDir]", missingCount.Output, StringComparison.Ordinal);
-            Assert.Equal((2, "usage: sim <packId> <count> [outDir]\n"), (badCount.ExitCode, badCount.Output));
-            Assert.Equal((2, "usage: sim <packId> <count> [outDir]\n"), (badPack.ExitCode, badPack.Output));
+            Assert.Equal((2, "usage: sim <packId> <count> [outDir] [--plan <plan.json>]\n"), (badCount.ExitCode, badCount.Output));
+            Assert.Equal((2, "usage: sim <packId> <count> [outDir] [--plan <plan.json>]\n"), (badPack.ExitCode, badPack.Output));
         }
 
         [Fact]
@@ -54,7 +54,7 @@ namespace PuzzleCore.Tests.Gen
             try
             {
                 CliResult result = CliProcess.Run("sim", "campaign-jam", "1", directory);
-                SimPack expected = LotSim.Run(PackId.Parse("campaign-jam").Or(default), LotSim.FirstSlots(1), new SimSettings(new WorkerCount(1), WithFailCauses: true));
+                SimPack expected = LotSim.Run(PackId.Parse("campaign-jam").Or(default), Plans.Golden, LotSim.FirstSlots(1), new SimSettings(new WorkerCount(1), WithFailCauses: true));
                 string[] lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
                 Assert.Equal(0, result.ExitCode);

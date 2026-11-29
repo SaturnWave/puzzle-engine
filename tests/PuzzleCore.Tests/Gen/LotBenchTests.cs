@@ -11,6 +11,7 @@ using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
 using PuzzleCore.Tests.Jam;
+using PuzzleCore.Tests.Support;
 using Xunit;
 
 namespace PuzzleCore.Tests.Gen
@@ -105,7 +106,7 @@ namespace PuzzleCore.Tests.Gen
             // With the bench's levels, a campaign level with slack 0, whose PeakPar is its own bay count: the last one tried.
             PackId campaign = PackId.Parse("campaign-jam").Or(default);
             BenchLevel noSlack = Enumerable.Range(30, 70)
-                .Select(slot => (Slot: new LevelIndex(slot), Result: LotPackBuilder.Build(campaign, new LevelIndex(slot))))
+                .Select(slot => (Slot: new LevelIndex(slot), Result: LotPackBuilder.Build(campaign, new LevelIndex(slot), Plans.Golden)))
                 .Where(built => built.Result is BuildResult.Built { Level.Slack: 0 })
                 .Select(built => new BenchLevel(built.Slot, LevelId.For(campaign, built.Slot).Or(default), ((BuildResult.Built)built.Result).Level))
                 .First();

@@ -6,6 +6,7 @@ using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using Xunit;
 using static PuzzleCore.Tests.Jam.Boards;
 
@@ -223,7 +224,7 @@ namespace PuzzleCore.Tests.Jam
             var seen = new CasesSeen();
             for (int index = 0; index < 30; index++)
             {
-                if (!(LotPackBuilder.Build(pack, new LevelIndex(index)) is BuildResult.Built built))
+                if (!(LotPackBuilder.Build(pack, new LevelIndex(index), Plans.Golden) is BuildResult.Built built))
                 {
                     continue;
                 }

@@ -7,6 +7,7 @@ using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
 using PuzzleCore.Search;
+using PuzzleCore.Tests.Support;
 using PuzzleCore.Validation;
 using Xunit;
 using static PuzzleCore.Tests.Validation.ValidationRecords;
@@ -25,13 +26,13 @@ namespace PuzzleCore.Tests.Validation
         /// <summary>campaign-jam's first forty slots, and covered slots at D2 and D3 after them.</summary>
         private static readonly Lazy<IReadOnlyList<SlotLevel>> Levels = new(() =>
             Enumerable.Range(0, 40).Concat(new[] { 44, 49, 54, 59, 64, 69, 74, 79, 84, 89, 94, 99 })
-                .Select(slot => new SlotLevel(slot, Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot))).Level))
+                .Select(slot => new SlotLevel(slot, Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(CampaignJam, new LevelIndex(slot), Plans.Golden)).Level))
                 .ToList());
 
         [Fact]
         public void Every_solved_level_validates_as_won()
         {
-            var validator = new LotReplayValidator(new LotSlotLevels());
+            var validator = new LotReplayValidator(new LotSlotLevels(Plans.Golden));
             foreach (SlotLevel slot in Levels.Value)
             {
                 LotLevel level = slot.Built.Level;

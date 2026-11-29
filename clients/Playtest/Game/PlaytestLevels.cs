@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using PuzzleCore;
 using PuzzleCore.Jam;
-using PuzzleCore.Randomness;
+using PuzzleCore.Packs;
 using PuzzleCore.Records;
+using PuzzleCore.Search;
 
 namespace CoveredLot.Playtest.Game
 {
@@ -11,13 +13,16 @@ namespace CoveredLot.Playtest.Game
     public sealed record PlaytestLevel(string Name, LotLevel Level, CapacityCount PeakPar);
 
     /// <summary>
-    /// The playtest catalogue: the brief's covered 6×6 example board, then the plain campaign levels
-    /// generated from the content plan (pack "campaign-jam"). Rejected generator slots are left out.
-    /// Built once and shared; levels are immutable.
+    /// The playtest catalogue: the brief's covered 6×6 example board, then the first levels of the campaign pack as the
+    /// engine repository holds it (packs/jam/campaign-jam.pack.json, embedded at build time), so the playtest plays what
+    /// the game ships. Since P10 the campaign comes from its content plan with bot gates, which only PuzzleCore.Gen can
+    /// play, so the playtest loads the written pack instead of building one. Built once and shared; levels are immutable.
     /// </summary>
     public sealed class PlaytestLevels
     {
-        public const int CampaignSlots = 80;
+        public const int CampaignLevels = 80;
+
+        private const string CampaignResource = "CoveredLot.Playtest.packs.campaign-jam.pack.json";
 
         private const string ExampleBoard =
             "pc-lot\nr=1\nsize=6x6\nbays=4\npillars=4\n"
@@ -36,18 +41,18 @@ namespace CoveredLot.Playtest.Game
                 levels.Add(new PlaytestLevel("Example 6×6 (covered)", example.Level, examplePar.Peak));
             }
 
-            PackId pack = PackId.Parse("campaign-jam").Or(default);
-            foreach (PackSlot slot in LotPackSequence.First(pack, CampaignSlots))
+            int number = 0;
+            foreach (PackedLot packed in CampaignPack().Levels)
             {
-                if (slot.Result is BuildResult.Built built)
+                number++;
+                if (number > CampaignLevels)
                 {
-                    string name = "Level " + (slot.Slot.Value + 1).ToString(CultureInfo.InvariantCulture) + " · " + built.Level.Level.Size.ToString();
-                    if (built.Level.Deduction.TryGet(out PuzzleCore.Search.DeductionGrade.Graded? grade))
-                    {
-                        name += " · covered " + ContractNames.Of(grade.Rung);
-                    }
+                    break;
+                }
 
-                    levels.Add(new PlaytestLevel(name, built.Level.Level, built.Level.PeakPar));
+                if (LotSolver.PeakPar(packed.Lot, packed.Lot.Bays.AsCapacity, ParBudget) is PeakParResult.Found par)
+                {
+                    levels.Add(new PlaytestLevel(NameOf(number, packed.Lot), packed.Lot, par.Peak));
                 }
             }
 
@@ -55,5 +60,27 @@ namespace CoveredLot.Playtest.Game
         }
 
         public IReadOnlyList<PlaytestLevel> All { get; }
+
+        /// <summary>"Level 12 · 8x8", with " · covered D2" on a covered level: its number is its place in the pack, from 1.</summary>
+        private static string NameOf(int number, LotLevel level)
+        {
+            string name = "Level " + number.ToString(CultureInfo.InvariantCulture) + " · " + level.Size.ToString();
+            return level.CoveredAtStartMask != 0 && new LotClues(level).Grade(ParBudget) is DeductionGrade.Graded grade
+                ? name + " · covered " + ContractNames.Of(grade.Rung)
+                : name;
+        }
+
+        private static LotPack CampaignPack()
+        {
+            using Stream stream = typeof(PlaytestLevels).Assembly.GetManifestResourceStream(CampaignResource)
+                ?? throw new InvalidOperationException(CampaignResource + " is not embedded in the playtest.");
+            using var reader = new StreamReader(stream);
+            if (!(PackJson.Read(reader.ReadToEnd()) is PackReadResult.Read file) || !(LotPackLoader.Load(file.File) is LotPackLoadResult.Loaded loaded))
+            {
+                throw new InvalidOperationException("The embedded campaign pack does not load.");
+            }
+
+            return loaded.Pack;
+        }
     }
 }
