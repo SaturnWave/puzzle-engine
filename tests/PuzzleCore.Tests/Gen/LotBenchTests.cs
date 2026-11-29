@@ -53,6 +53,8 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal(3 * 2 * 3, covered.Count);
             Assert.Equal(3 * 2, plain.Count);
+            Assert.Equal(covered.Count + plain.Count, LotBenchPlan.Shapes.Count);
+            Assert.Equal(LotBenchPlan.Shapes.Count, LotBenchPlan.Shapes.Distinct().Count());
         }
 
         [Fact]
@@ -122,7 +124,7 @@ namespace PuzzleCore.Tests.Gen
                     .Select(bays => LotSolver.SolveMeasured(level.Built.Level, new CapacityCount(bays), Ample).Nodes.Value)
                     .ToList();
 
-                Assert.Equal((level.Id, BenchCheck.PeakPar, "Found", false), (sample.Level, sample.Check, sample.Answer, sample.RanOut));
+                Assert.Equal((level.Id, BenchCheck.PeakPar, BenchAnswer.Found, false), (sample.Level, sample.Check, sample.Answer, sample.RanOut));
                 Assert.Equal(solves.Count, sample.Solves);
                 Assert.Equal(solves.Sum(), sample.Nodes.Value);
                 Assert.Equal(solves.Max(), sample.LargestSolve.Value);
@@ -140,13 +142,13 @@ namespace PuzzleCore.Tests.Gen
             Assert.NotEmpty(covered);
             Assert.Equal(covered.Select(level => level.Id), samples.Select(sample => sample.Level));
             Assert.Equal(covered.Select(level => level.Id), grades.Select(sample => sample.Level));
-            Assert.All(grades, grade => Assert.Equal("Graded", grade.Answer));
+            Assert.All(grades, grade => Assert.Equal(BenchAnswer.Graded, grade.Answer));
             for (int index = 0; index < covered.Count; index++)
             {
                 var clues = new LotClues(covered[index].Built.Level);
                 int nodes = samples[index].Nodes.Value;
 
-                Assert.Equal(("Unique", 1), (samples[index].Answer, samples[index].Solves));
+                Assert.Equal((BenchAnswer.Unique, 1), (samples[index].Answer, samples[index].Solves));
                 Assert.IsType<Uniqueness.Unique>(UniquenessCheck.Run(clues, new NodeBudget(nodes)));
                 Assert.IsType<Uniqueness.BudgetExceeded>(UniquenessCheck.Run(clues, new NodeBudget(nodes - 1)));
             }
@@ -170,12 +172,13 @@ namespace PuzzleCore.Tests.Gen
                 var solver = new LotPositionSolver(fail.Level.Built.Level);
                 FailCause cause = FailAnalysis.CauseOf(fail.Attempt, solver, new LotHiddenMoveCheck(fail.Level.Built.Level), Ample);
 
-                Assert.Equal(SimNames.Of(FailAnalysis.NearMissOf(fail.Attempt, solver, Ample)), nearMisses[index].Answer);
-                Assert.Equal(FailAnalysis.RewindReachOf(fail.Attempt, solver, Ample).ToString(), reaches[index].Answer);
-                Assert.Equal(SimNames.Of(cause), causes[index].Answer);
+                Assert.Equal(SimNames.Of(FailAnalysis.NearMissOf(fail.Attempt, solver, Ample)), LotBenchFiles.NameOf(nearMisses[index].Answer));
+                Assert.Equal(FailAnalysis.RewindReachOf(fail.Attempt, solver, Ample).ToString(), LotBenchFiles.NameOf(reaches[index].Answer));
+                Assert.Equal(SimNames.Of(cause), LotBenchFiles.NameOf(causes[index].Answer));
                 Assert.All(new[] { nearMisses[index], reaches[index], causes[index] }, sample =>
                 {
                     Assert.Equal(fail.Level.Id, sample.Level);
+                    Assert.Equal(Option.Some(new BenchRun(fail.Profile.Id, fail.Run)), sample.Run);
                     Assert.False(sample.RanOut);
                     Assert.InRange(sample.LargestSolve.Value, 0, sample.Nodes.Value);
                 });
@@ -230,6 +233,161 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(
                 new[] { LotBudgets.PeakPar, LotBudgets.Clues, LotBudgets.Clues, LotBudgets.NearMiss, LotBudgets.RewindReach, LotBudgets.FailCausePerEntry },
                 checks.Select(LotBench.DefaultBudgetFor).ToArray());
+        }
+
+        [Fact]
+        public void A_bench_build_counts_the_builders_budgeted_solves_and_names_the_shapes_it_missed()
+        {
+            BenchBuild build = LotBench.Build(8);
+
+            Assert.True(build.Budgets.PeakParSolves >= build.Levels.Count, "Fewer PeakPar solves than built levels.");
+            Assert.True(build.Budgets.Clues.Checks > 0, "The coverer ran no check.");
+            Assert.Equal((0, 0, 0), (build.Budgets.PeakParOverruns, build.Budgets.Clues.Overruns, build.Budgets.GeneratorFaults));
+            Assert.Equal(
+                LotBenchPlan.Shapes.Where(shape => !build.Levels.Any(level => LotBenchPlan.ShapeOf(level.Slot) == shape)),
+                build.MissingShapes);
+            Assert.True(build.MissingShapes.Count >= LotBenchPlan.Shapes.Count - 8, "Eight slots built more shapes than they hold.");
+        }
+
+        [Fact]
+        public void The_builders_budget_counts_take_the_tries_that_reached_peak_par_and_the_coverers_checks()
+        {
+            BuiltLevel level = Assert.IsType<BuildResult.Built>(LotGateRun.Build(PackId.Parse("campaign-jam").Or(default), Plans.Golden, 1)[0].Result).Level;
+            BuildResult[] results =
+            {
+                new BuildResult.Rejected(BuildFailure.PlainRejected)
+                {
+                    FailedPlainTries = ReadOnlyArray.Of(TryFailure.NoPlacement, TryFailure.SolverBudget, TryFailure.SlackOutOfBand, TryFailure.LoaderRejected),
+                },
+                new BuildResult.Rejected(BuildFailure.CoverRejected) { FailedPlainTries = ReadOnlyArray.Of(TryFailure.NotNovel), ClueChecks = new ClueChecks(7, 1) },
+                new BuildResult.Built(level)
+                {
+                    FailedPlainTries = ReadOnlyArray.Of(TryFailure.TooFewBlocked, TryFailure.WitnessUnsolvable),
+                    ClueChecks = new ClueChecks(5, 0),
+                },
+            };
+
+            // Reached the solve: SolverBudget and SlackOutOfBand; NotNovel and the cover-rejected slot's own success;
+            // WitnessUnsolvable and the built slot's success. Faults: LoaderRejected and WitnessUnsolvable.
+            Assert.Equal(new BuildBudgets(6, 1, new ClueChecks(12, 1), 2), BuildBudgets.Of(results));
+        }
+
+        [Fact]
+        public void An_overrun_is_a_full_solve_below_peak_par_that_runs_out_of_its_budget()
+        {
+            // A level whose PeakPar is two or more above the set size has several solves below it, of which only the first
+            // that runs out is its overrun: with a one-node budget, the solve at the set size. Slot 21 is the bench pack's
+            // first level with a PeakPar of 5.
+            BenchBuild build = LotBench.Build(22);
+            var tiny = new NodeBudget(1);
+
+            ReadOnlyArray<BenchOverrun> overruns = LotBench.OverrunsOf(build.Levels, tiny);
+
+            Assert.Contains(build.Levels, level => level.Built.PeakPar.Value >= LotSolver.SetSize + 2);
+            Assert.Equal(build.Levels.Count(level => level.Built.PeakPar.Value > LotSolver.SetSize), overruns.Count);
+            Assert.Equal(overruns.Count, overruns.Select(overrun => overrun.Level.Slot).Distinct().Count());
+            Assert.All(overruns, overrun =>
+            {
+                Assert.Equal(LotSolver.SetSize, overrun.Bays.Value);
+                Assert.IsType<SolveResult<Exit>.BudgetExceeded>(LotSolver.Solve(overrun.Level.Built.Level, overrun.Bays, overrun.Budget));
+            });
+            Assert.Empty(LotBench.OverrunsOf(build.Levels, Ample));
+        }
+
+        [Fact]
+        public void The_rewind_fallback_is_needed_only_where_a_shorter_rewind_wins_within_the_budget_the_longest_runs_out_of()
+        {
+            BenchBuild build = LotBench.Build(12);
+            ReadOnlyArray<BenchFail> fails = LotBench.FailsOf(build.Levels);
+            Option<(BenchFail Fail, int Budget)> planted = Option.None<(BenchFail, int)>();
+            foreach (BenchFail fail in fails)
+            {
+                if (!planted.HasValue)
+                {
+                    planted = FallbackCase(fail);
+                }
+            }
+
+            Assert.True(planted.TryGet(out (BenchFail Fail, int Budget) found), "No fail position has a shorter rewind that wins with fewer nodes than the longest.");
+            Assert.Equal(1, LotBench.RewindFallbackCases(new[] { found.Fail }, new NodeBudget(found.Budget)));
+            Assert.Equal(0, LotBench.RewindFallbackCases(fails, Ample));
+        }
+
+        [Fact]
+        public void The_rewind_fallback_tries_the_rewind_one_move_short_of_the_limit()
+        {
+            BenchBuild build = LotBench.Build(12);
+            Option<(BenchFail Fail, int Budget)> planted = Option.None<(BenchFail, int)>();
+            foreach (BenchFail fail in LotBench.FailsOf(build.Levels))
+            {
+                if (!planted.HasValue)
+                {
+                    planted = OneShortCase(fail);
+                }
+            }
+
+            Assert.True(planted.TryGet(out (BenchFail Fail, int Budget) found), "No fail position wins only from one move short of its rewind limit.");
+            Assert.Equal(1, LotBench.RewindFallbackCases(new[] { found.Fail }, new NodeBudget(found.Budget)));
+        }
+
+        /// <summary>
+        /// A budget that the rewind one move short of the limit wins within, while the longest allowed rewind needs more nodes
+        /// and no shorter rewind wins within it: only that rewind can need the fallback.
+        /// </summary>
+        private static Option<(BenchFail Fail, int Budget)> OneShortCase(BenchFail fail)
+        {
+            LotLevel level = fail.Level.Built.Level;
+            int limit = fail.Attempt.RewindLimit.Value;
+            if (limit < 2
+                || !fail.Attempt.PeekRewind(fail.Attempt.RewindLimit).TryGet(out LotState longest)
+                || !fail.Attempt.PeekRewind(new MoveCount(limit - 1)).TryGet(out LotState oneShort))
+            {
+                return Option.None<(BenchFail, int)>();
+            }
+
+            Measured<SolveResult<Exit>> solved = LotSolver.SolveFromMeasured(level, oneShort, Ample);
+            int budget = solved.Nodes.Value;
+            if (!(solved.Result is SolveResult<Exit>.Solved) || budget < 1 || budget >= LotSolver.SolveFromMeasured(level, longest, Ample).Nodes.Value)
+            {
+                return Option.None<(BenchFail, int)>();
+            }
+
+            for (int moves = 1; moves < limit - 1; moves++)
+            {
+                if (fail.Attempt.PeekRewind(new MoveCount(moves)).TryGet(out LotState shorter)
+                    && LotSolver.SolveFrom(level, shorter, new NodeBudget(budget)) is SolveResult<Exit>.Solved)
+                {
+                    return Option.None<(BenchFail, int)>();
+                }
+            }
+
+            return Option.Some((fail, budget));
+        }
+
+        /// <summary>A budget that a shorter rewind of the fail wins within while the longest allowed rewind needs more nodes.</summary>
+        private static Option<(BenchFail Fail, int Budget)> FallbackCase(BenchFail fail)
+        {
+            LotLevel level = fail.Level.Built.Level;
+            int limit = fail.Attempt.RewindLimit.Value;
+            if (limit < 2 || !fail.Attempt.PeekRewind(fail.Attempt.RewindLimit).TryGet(out LotState longest))
+            {
+                return Option.None<(BenchFail, int)>();
+            }
+
+            int longestNodes = LotSolver.SolveFromMeasured(level, longest, Ample).Nodes.Value;
+            for (int moves = 1; moves < limit; moves++)
+            {
+                if (fail.Attempt.PeekRewind(new MoveCount(moves)).TryGet(out LotState shorter))
+                {
+                    Measured<SolveResult<Exit>> solved = LotSolver.SolveFromMeasured(level, shorter, Ample);
+                    if (solved.Result is SolveResult<Exit>.Solved && solved.Nodes.Value >= 1 && solved.Nodes.Value < longestNodes)
+                    {
+                        return Option.Some((fail, solved.Nodes.Value));
+                    }
+                }
+            }
+
+            return Option.None<(BenchFail, int)>();
         }
 
         private static List<BenchSample> Measured(BenchBuild build)

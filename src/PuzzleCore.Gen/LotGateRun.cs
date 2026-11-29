@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System;
 using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Play;
@@ -11,9 +11,9 @@ namespace PuzzleCore.Gen
 {
     /// <summary>
     /// What the engineering gate's 1,000-level run found in a pack's first slots (P9): levels that do not load back from
-    /// their own text, covered levels whose clues fix more than one answer (Multiple) or none (a contradiction or an
-    /// overrun), par paths that do not win, and levels whose PeakPar differs from an independent min-peak search (the
-    /// brief's PeakPar property).
+    /// their own text, covered levels whose clues fix more than one answer (Multiple), none (a contradiction or an overrun)
+    /// or a wrong one, par paths that do not win, levels whose PeakPar differs from an independent min-peak search or from
+    /// their par path's peak (the brief's PeakPar property), and what the budgets cost the builder.
     /// </summary>
     public sealed record GateRun(
         PackId Pack,
@@ -23,10 +23,14 @@ namespace PuzzleCore.Gen
         int LoaderRejects,
         int Multiple,
         int OtherUniqueness,
+        int WrongAnswers,
         int LosingParPaths,
-        int PeakParMismatches)
+        int PeakParMismatches,
+        BuildBudgets Budgets)
     {
-        public bool Passed => LoaderRejects == 0 && Multiple == 0 && OtherUniqueness == 0 && LosingParPaths == 0 && PeakParMismatches == 0;
+        public bool Passed =>
+            LoaderRejects == 0 && Multiple == 0 && OtherUniqueness == 0 && WrongAnswers == 0 && LosingParPaths == 0
+            && PeakParMismatches == 0 && Budgets.GeneratorFaults == 0;
     }
 
     /// <summary>The engineering gate's run over a pack's first slots, as the pack holds them (P9, TC16).</summary>
@@ -40,9 +44,9 @@ namespace PuzzleCore.Gen
             LotPackSequence.First(pack, plan, count, NoveltyWindow.Empty, LotGateBots.Instance);
 
         /// <summary>
-        /// Checks every built level: its text loads back to the same text, a covered level's clues fix exactly one answer,
-        /// its par path replays to a win through the shared replay (as the validator plays a record), and its PeakPar equals
-        /// the independent min-peak search and the peak of its own par path.
+        /// Checks every built level: its text loads back to the same text, a covered level's clues fix exactly one answer and
+        /// it is the true colours, its par path replays to a win through the shared replay (as the validator plays a record),
+        /// and its PeakPar equals the independent min-peak search and the peak of its own par path.
         /// </summary>
         public static GateRun Check(PackId pack, ReadOnlyArray<PackSlot> slots)
         {
@@ -51,6 +55,7 @@ namespace PuzzleCore.Gen
             int loaderRejects = 0;
             int multiple = 0;
             int otherUniqueness = 0;
+            int wrongAnswers = 0;
             int losingParPaths = 0;
             int mismatches = 0;
             foreach (PackSlot slot in slots)
@@ -62,7 +67,7 @@ namespace PuzzleCore.Gen
 
                 built++;
                 LotLevel lot = level.Level.Level;
-                if (!LoadsBack(lot))
+                if (!RoundTrips(LotText.Write(lot)))
                 {
                     loaderRejects++;
                 }
@@ -72,7 +77,8 @@ namespace PuzzleCore.Gen
                     covered++;
                     switch (UniquenessCheck.Run(new LotClues(lot), LotBench.MeasureBudget))
                     {
-                        case Uniqueness.Unique:
+                        case Uniqueness.Unique unique:
+                            wrongAnswers += IsTheTruth(lot, unique.Answer) ? 0 : 1;
                             break;
                         case Uniqueness.Multiple:
                             multiple++;
@@ -94,16 +100,20 @@ namespace PuzzleCore.Gen
                 }
             }
 
-            return new GateRun(pack, slots.Count, built, covered, loaderRejects, multiple, otherUniqueness, losingParPaths, mismatches);
+            return new GateRun(
+                pack, slots.Count, built, covered, loaderRejects, multiple, otherUniqueness, wrongAnswers, losingParPaths, mismatches,
+                BuildBudgets.Of(slots.Select(slot => slot.Result)));
         }
 
-        private static bool LoadsBack(LotLevel level)
-        {
-            string text = LotText.Write(level);
-            return LotText.Read(text) is LotTextResult.Read read
-                && LotLoader.Load(read.Definition) is LoadResult.Loaded loaded
-                && LotText.Write(loaded.Level) == text;
-        }
+        /// <summary>Whether a level text reads, loads and writes back to the same text: the gate's "zero loader rejects".</summary>
+        public static bool RoundTrips(string text) =>
+            LotText.Read(text) is LotTextResult.Read read
+            && LotLoader.Load(read.Definition) is LoadResult.Loaded loaded
+            && LotText.Write(loaded.Level) == text;
+
+        /// <summary>Whether the clues' one answer gives every covered vehicle its true colour (the certificate, Q6).</summary>
+        private static bool IsTheTruth(LotLevel level, HiddenAssignment answer) =>
+            answer.Cells.All(cell => answer.ColourOf(cell).TryGet(out ColourId colour) && level.Vehicles[cell.Value].Colour == colour);
 
         private static bool ParPathWins(BuiltLevel built)
         {
@@ -119,46 +129,66 @@ namespace PuzzleCore.Gen
 
         /// <summary>
         /// The independent check of PeakPar: an exhaustive memoised search for the lowest peak over every exit order. It knows
-        /// nothing of bay limits and shares only the level's geometry with the solver.
+        /// nothing of bay limits and shares only the level's geometry with the solver. Its memo is one byte per exited mask,
+        /// 2^vehicles of them: 16 MiB at the 24-vehicle cap, freed with the search.
         /// </summary>
-        private static class MinPeak
+        private sealed class MinPeak
         {
-            public static int Of(LotLevel level) => From(level, 0U, new Dictionary<uint, int>());
+            private readonly LotLevel _level;
+            private readonly byte[] _memo;
+            private readonly int[] _counts = new int[ColourId.MaxValue + 1];
 
-            private static int From(LotLevel level, uint exited, Dictionary<uint, int> memo)
+            private MinPeak(LotLevel level)
             {
-                if (exited == level.AllExitedMask)
+                _level = level;
+                _memo = new byte[1 << level.VehicleCount];
+            }
+
+            public static int Of(LotLevel level) => new MinPeak(level).From(0U);
+
+            // The memo holds the peak plus one, so 0 means not computed yet. No state is a dead end: a built level can be
+            // cleared, and a vehicle that leaves never blocks another, so some vehicle can always leave and best is always set
+            // (left at int.MaxValue, best + 1 would overflow and throw under checked arithmetic).
+            private int From(uint exited)
+            {
+                if (exited == _level.AllExitedMask)
                 {
                     return 0;
                 }
 
-                if (memo.TryGetValue(exited, out int known))
+                if (_memo[exited] != 0)
                 {
-                    return known;
+                    return _memo[exited] - 1;
                 }
 
-                var counts = new int[ColourId.MaxValue + 1];
-                for (int piece = 0; piece < level.VehicleCount; piece++)
+                int occupied = OccupiedAfter(exited);
+                int best = int.MaxValue;
+                for (int piece = 0; piece < _level.VehicleCount; piece++)
+                {
+                    bool isFree = (exited & (1U << piece)) == 0 && !_level.FirstBlocker(new PieceId((byte)piece), exited).HasValue;
+                    if (isFree)
+                    {
+                        best = Math.Min(best, Math.Max(occupied + 1, From(exited | (1U << piece))));
+                    }
+                }
+
+                _memo[exited] = (byte)(best + 1);
+                return best;
+            }
+
+            /// <summary>The bays in use once the vehicles in the mask have left: each colour's count not yet in a full set.</summary>
+            private int OccupiedAfter(uint exited)
+            {
+                Array.Clear(_counts, 0, _counts.Length);
+                for (int piece = 0; piece < _level.VehicleCount; piece++)
                 {
                     if ((exited & (1U << piece)) != 0)
                     {
-                        counts[level.Vehicles[piece].Colour.Value]++;
+                        _counts[_level.Vehicles[piece].Colour.Value]++;
                     }
                 }
 
-                int occupied = counts.Sum(count => count % LotSolver.SetSize);
-                int best = int.MaxValue;
-                for (int piece = 0; piece < level.VehicleCount; piece++)
-                {
-                    bool isFree = (exited & (1U << piece)) == 0 && !level.FirstBlocker(new PieceId((byte)piece), exited).HasValue;
-                    if (isFree)
-                    {
-                        best = System.Math.Min(best, System.Math.Max(occupied + 1, From(level, exited | (1U << piece), memo)));
-                    }
-                }
-
-                memo[exited] = best;
-                return best;
+                return _counts.Sum(count => count % LotSolver.SetSize);
             }
         }
     }

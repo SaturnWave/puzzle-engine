@@ -46,8 +46,7 @@ namespace PuzzleCore.Tests.Guards
             (int exitCode, string output) = BuildConsumer();
 
             Assert.True(types.Count > 100, "Only " + types.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " exported types were found.");
-            Assert.True(exitCode == 0, "The consumer did not build:\n" + output);
-            Assert.Contains(" 0 Warning(s)", output, StringComparison.Ordinal);
+            Assert.True(exitCode == 0, "The consumer did not build, or warned:\n" + output);
         }
 
         private static string ProjectFile()
@@ -119,7 +118,10 @@ namespace PuzzleCore.Tests.Guards
                 RedirectStandardError = true,
                 UseShellExecute = false,
             };
-            foreach (string argument in new[] { "build", Path.Combine(_folder, "Consumer.csproj"), "-nologo", "-nodeReuse:false" })
+
+            // MSBuild and NuGet warnings fail the build too; the messages stay English whatever the machine's language.
+            start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+            foreach (string argument in new[] { "build", Path.Combine(_folder, "Consumer.csproj"), "-nologo", "-nodeReuse:false", "-warnaserror" })
             {
                 start.ArgumentList.Add(argument);
             }

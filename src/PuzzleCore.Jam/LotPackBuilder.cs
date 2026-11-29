@@ -33,6 +33,19 @@ namespace PuzzleCore.Jam
         {
         }
 
+        /// <summary>
+        /// Why each plain generator try that did not build the level failed, in try order: all of them on PlainRejected and
+        /// GatesRejected, the tries before the one that built it otherwise, the bot gates' refusals among them (P10). The
+        /// bench (P9) counts the tries a budget lost.
+        /// </summary>
+        public ReadOnlyArray<TryFailure> FailedPlainTries { get; init; }
+
+        /// <summary>
+        /// The coverer's grade and uniqueness checks on a covered slot, with the ones that ran out, over every level it
+        /// covered for the slot; none on a plain slot.
+        /// </summary>
+        public ClueChecks ClueChecks { get; init; } = ClueChecks.None;
+
         public sealed record Built(BuiltLevel Level) : BuildResult;
 
         public sealed record Rejected(BuildFailure Reason) : BuildResult
@@ -94,6 +107,7 @@ namespace PuzzleCore.Jam
             }
 
             var failures = new List<TryFailure>();
+            ClueChecks checks = ClueChecks.None;
             bool gatesRefused = false;
             foreach (LotTry attempt in LotGenerator.Tries(pack, index, slot.Plain, recent, tries))
             {
@@ -104,12 +118,13 @@ namespace PuzzleCore.Jam
                         break;
                     case LotTry.Built plain:
                         BuildResult result = WithCovers(plain.Lot, pack, index, slot.Covers);
+                        checks = checks.Plus(result.ClueChecks);
                         Option<TryFailure> refusal = result is BuildResult.Built built
                             ? slot.Gates.FirstFailure(bots, pack, index, built.Level)
                             : Option.None<TryFailure>();
                         if (!refusal.TryGet(out TryFailure gate))
                         {
-                            return result;
+                            return result with { FailedPlainTries = ReadOnlyArray.CopyOf(failures), ClueChecks = checks };
                         }
 
                         failures.Add(gate);
@@ -121,7 +136,8 @@ namespace PuzzleCore.Jam
             }
 
             BuildFailure reason = gatesRefused ? BuildFailure.GatesRejected : BuildFailure.PlainRejected;
-            return new BuildResult.Rejected(reason) { GeneratorTries = ReadOnlyArray.CopyOf(failures) };
+            ReadOnlyArray<TryFailure> everyTry = ReadOnlyArray.CopyOf(failures);
+            return new BuildResult.Rejected(reason) { GeneratorTries = everyTry, FailedPlainTries = everyTry, ClueChecks = checks };
         }
 
         /// <summary>The plain level as built, or with its covers when the plan covers the slot.</summary>
@@ -132,12 +148,13 @@ namespace PuzzleCore.Jam
                 return new BuildResult.Built(new BuiltLevel(lot.Level, lot.PeakPar, lot.ParPath, Option.None<DeductionGrade.Graded>()));
             }
 
-            if (!(LotCoverer.Cover(lot.Level, pack, index, coverPlan) is CoverResult.Covered covered))
+            CoverResult cover = LotCoverer.Cover(lot.Level, pack, index, coverPlan);
+            if (!(cover is CoverResult.Covered covered))
             {
-                return new BuildResult.Rejected(BuildFailure.CoverRejected);
+                return new BuildResult.Rejected(BuildFailure.CoverRejected) { ClueChecks = cover.Checks };
             }
 
-            return new BuildResult.Built(new BuiltLevel(covered.Lot.Level, lot.PeakPar, lot.ParPath, Option.Some(covered.Lot.Grade)));
+            return new BuildResult.Built(new BuiltLevel(covered.Lot.Level, lot.PeakPar, lot.ParPath, Option.Some(covered.Lot.Grade))) { ClueChecks = cover.Checks };
         }
     }
 }

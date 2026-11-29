@@ -22,6 +22,9 @@ namespace PuzzleCore.Jam
     public sealed record GeneratedLot(LotLevel Level, CapacityCount PeakPar, ReadOnlyArray<Exit> ParPath, int Tries)
     {
         public int Slack => Level.Bays.Value - PeakPar.Value;
+
+        /// <summary>Why each try before the one that built the level failed, in try order: Tries - 1 reasons.</summary>
+        public ReadOnlyArray<TryFailure> FailedTries { get; init; }
     }
 
     /// <summary>
@@ -122,7 +125,9 @@ namespace PuzzleCore.Jam
 
         /// <summary>
         /// The slot's tries 0 to <paramref name="count"/> - 1, made one by one as they are asked for, each built or failed
-        /// on its own: a caller that keeps a level asks for no more.
+        /// on its own: a caller that keeps a level asks for no more. A built try's <see cref="GeneratedLot.FailedTries"/>
+        /// are the tries before it that failed here; a built level the caller passed over is not among them, as the caller
+        /// knows why it did.
         /// </summary>
         public static IEnumerable<LotTry> Tries(PackId pack, LevelIndex index, LotPlan plan, NoveltyWindow recent, int count)
         {
@@ -138,16 +143,24 @@ namespace PuzzleCore.Jam
         private static IEnumerable<LotTry> TriesOf(PackId pack, LevelIndex index, LotPlan plan, NoveltyWindow recent, int count)
         {
             Seed seed = Seed.ForPack(pack);
+            var failures = new List<TryFailure>();
             for (int attempt = 0; attempt < count; attempt++)
             {
                 Pcg32 palette = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Palette, pack, index, attempt / 4));
                 Pcg32 layout = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Layout, pack, index, attempt));
-                yield return TryOnce(plan, palette, layout, recent) switch
+                switch (TryOnce(plan, palette, layout, recent))
                 {
-                    TryOutcome.Built built => new LotTry.Built(new GeneratedLot(built.Level, built.Par.Peak, built.Par.Path, attempt + 1)),
-                    TryOutcome.Failed failed => new LotTry.Failed(failed.Reason),
-                    _ => throw new InvalidOperationException("TryOutcome is a closed set."),
-                };
+                    case TryOutcome.Built built:
+                        yield return new LotTry.Built(
+                            new GeneratedLot(built.Level, built.Par.Peak, built.Par.Path, attempt + 1) { FailedTries = ReadOnlyArray.CopyOf(failures) });
+                        break;
+                    case TryOutcome.Failed failed:
+                        failures.Add(failed.Reason);
+                        yield return new LotTry.Failed(failed.Reason);
+                        break;
+                    default:
+                        throw new InvalidOperationException("TryOutcome is a closed set.");
+                }
             }
         }
 
