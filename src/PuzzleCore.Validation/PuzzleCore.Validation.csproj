@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The replay validator (P6): IReplayValidator over Covered Lot's levels, for the CLI and later the server adapter.
+       Sort joins when its module is built. Compiled into the Unity client: netstandard2.1, C# 9, no packages, no UGS. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <RootNamespace>PuzzleCore.Validation</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Shared\IsExternalInit.cs" Link="Shared\IsExternalInit.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PuzzleCore\PuzzleCore.csproj" />
+    <ProjectReference Include="..\PuzzleCore.Jam\PuzzleCore.Jam.csproj" />
+  </ItemGroup>
+</Project>

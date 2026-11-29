@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PuzzleCore.Json;
 using PuzzleCore.Records;
 using PuzzleCore.Rules;
 
@@ -19,9 +20,14 @@ namespace PuzzleCore.Play
 
         public sealed record Invalid(ActionIndex At, InvalidReason Reason) : ReplayVerdict;
 
+        /// <summary>No level has the record's pack id, level id and fingerprint.</summary>
         public sealed record UnknownLevel : ReplayVerdict;
 
+        /// <summary>A pc-record format version or a rules version the engine does not implement.</summary>
         public sealed record UnsupportedVersion : ReplayVerdict;
+
+        /// <summary>The text is not a pc-record this validator reads; the problems name their JSON paths.</summary>
+        public sealed record Malformed(ReadOnlyArray<FileProblem> Problems) : ReplayVerdict;
     }
 
     /// <summary>A verdict plus what golden replays compare: the event sequence and the final ExactKey.</summary>
@@ -43,9 +49,20 @@ namespace PuzzleCore.Play
             ReadOnlyArray<RecordAction<TMove>> actions)
             where TState : struct, IPuzzleState<TState>
             where TMove : struct, System.IEquatable<TMove>
+            where TRejection : class =>
+            Run(new Attempt<TState, TMove, TRejection>(rules, start, mode), actions);
+
+        /// <summary>
+        /// Applies the actions to the attempt in order, stopping at the first the attempt refuses; the report holds these
+        /// actions' events. The caller keeps the attempt and reads where it ended. A whole record needs a new attempt.
+        /// </summary>
+        public static ReplayReport Run<TState, TMove, TRejection>(
+            Attempt<TState, TMove, TRejection> attempt,
+            ReadOnlyArray<RecordAction<TMove>> actions)
+            where TState : struct, IPuzzleState<TState>
+            where TMove : struct, System.IEquatable<TMove>
             where TRejection : class
         {
-            var attempt = new Attempt<TState, TMove, TRejection>(rules, start, mode);
             var events = new List<PuzzleEvent>();
             for (int index = 0; index < actions.Count; index++)
             {
