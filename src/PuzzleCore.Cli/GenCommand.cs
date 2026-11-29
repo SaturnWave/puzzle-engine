@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -11,12 +11,11 @@ using PuzzleCore.Search;
 namespace PuzzleCore.Cli
 {
     /// <summary>
-    /// "gen &lt;packId&gt; &lt;count&gt; [outDir]": builds and grades campaign slots 0..count-1 of a pack through
-    /// <see cref="LotGrading"/> and prints one line per slot: size, vehicles, bays, PeakPar, slack, the random-play fail
-    /// rate (DeadEnd), GreedyWinPerMille (the Greedy bot's wins over its 200 sim runs, Q80) and, on covered levels, covers,
-    /// tags and the deduction grade. With
-    /// outDir it writes &lt;levelId&gt;.pc-lot for each level, then &lt;packId&gt;.presentation.json and
-    /// &lt;packId&gt;.grades.csv (<see cref="LotPackFiles"/>). Exit code 1 if any slot was rejected.
+    /// "gen &lt;packId&gt; &lt;count&gt; [outDir]": the pack writer (<see cref="LotPackWriter"/>) over slots 0..count-1, one
+    /// line per slot: size, vehicles, bays, PeakPar, slack, the random-play fail rate (DeadEnd), GreedyWinPerMille (the
+    /// Greedy bot's wins over its 200 sim runs, Q80) and, on covered levels, covers, tags and the deduction grade. With
+    /// outDir it writes &lt;levelId&gt;.pc-lot for each level, then the pack, the presentation file, the grading report and
+    /// the build report (<see cref="LotPackFiles"/>). Exit code 1 if any slot was rejected.
     /// </summary>
     internal static class GenCommand
     {
@@ -34,36 +33,27 @@ namespace PuzzleCore.Cli
                 return 2;
             }
 
-            var graded = new List<GradedLot>();
-            int rejected = 0;
             Stopwatch clock = Stopwatch.StartNew();
-            for (int index = 0; index < count; index++)
-            {
-                switch (LotGrading.Grade(pack, new LevelIndex(index)))
-                {
-                    case LotGradeResult.Graded result:
-                        graded.Add(result.Lot);
-                        output.Write(Line(result.Lot, pack));
-                        break;
-                    case LotGradeResult.Rejected failed:
-                        rejected++;
-                        output.Write(Number(index).PadLeft(4) + "  REJECTED  " + failed.Reason.ToString() + "\n");
-                        break;
-                }
-            }
-
+            GradedLotPack built = LotPackWriter.Build(pack, count, (slot, result) => output.Write(Line(pack, slot, result)));
             if (outDirectory is not null)
             {
-                LotPackFiles.Write(new GradedLotPack(pack, graded), outDirectory);
+                LotPackFiles.Write(built, outDirectory);
             }
 
             output.Write(string.Concat(
-                "built ", Number(count - rejected), "/", Number(count), ", ",
+                "built ", Number(built.Levels.Count), "/", Number(count), ", ",
                 clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture), " ms\n"));
-            return rejected == 0 ? 0 : 1;
+            return built.Rejected.IsEmpty ? 0 : 1;
         }
 
-        private static string Line(GradedLot lot, PackId pack)
+        private static string Line(PackId pack, PackSlot slot, LotGradeResult result) => result switch
+        {
+            LotGradeResult.Graded graded => LevelLine(graded.Lot, pack),
+            LotGradeResult.Rejected rejected => Number(slot.Slot.Value).PadLeft(4) + "  REJECTED  " + rejected.Reason.ToString() + "\n",
+            _ => throw new InvalidOperationException("LotGradeResult is a closed set."),
+        };
+
+        private static string LevelLine(GradedLot lot, PackId pack)
         {
             LotLevel level = lot.Built.Level;
             string line = string.Concat(

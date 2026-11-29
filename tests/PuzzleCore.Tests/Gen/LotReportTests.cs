@@ -83,7 +83,7 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
-        public void Gen_writes_each_level_then_the_presentation_file_and_the_report_as_utf8_without_a_mark()
+        public void Gen_writes_each_level_then_the_pack_the_presentation_file_and_the_reports_as_utf8_without_a_mark()
         {
             GradedLotPack pack = HandMadeGrades.Graded();
             string directory = Path.Combine(Path.GetTempPath(), "puzzle-gen-test-" + Guid.NewGuid().ToString("N"));
@@ -92,12 +92,18 @@ namespace PuzzleCore.Tests.Gen
                 LotPackFiles.Write(pack, directory);
 
                 Assert.Equal(
-                    new[] { "csv-test-0003.pc-lot", "csv-test-0024.pc-lot", "csv-test.grades.csv", "csv-test.presentation.json" },
+                    new[]
+                    {
+                        "csv-test-0003.pc-lot", "csv-test-0024.pc-lot", "csv-test.build.csv", "csv-test.grades.csv",
+                        "csv-test.pack.json", "csv-test.presentation.json",
+                    },
                     Directory.GetFiles(directory).Select(path => Path.GetFileName(path)).OrderBy(name => name, StringComparer.Ordinal));
                 Assert.Equal(Utf8(LotText.Write(pack.Levels[0].Built.Level)), File.ReadAllBytes(Path.Combine(directory, "csv-test-0003.pc-lot")));
                 Assert.Equal(Utf8(LotText.Write(pack.Levels[1].Built.Level)), File.ReadAllBytes(Path.Combine(directory, "csv-test-0024.pc-lot")));
+                Assert.Equal(Utf8(PackJson.Write(LotPackWriter.ContainerOf(pack))), File.ReadAllBytes(Path.Combine(directory, "csv-test.pack.json")));
                 Assert.Equal(Utf8(PresentationJson.Write(pack.Presentation)), File.ReadAllBytes(Path.Combine(directory, "csv-test.presentation.json")));
                 Assert.Equal(Utf8(HandMadeGrades.Csv), File.ReadAllBytes(Path.Combine(directory, "csv-test.grades.csv")));
+                Assert.Equal(Utf8(LotBuildReport.Header + "\n"), File.ReadAllBytes(Path.Combine(directory, "csv-test.build.csv")));
             }
             finally
             {

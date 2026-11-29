@@ -40,18 +40,12 @@ namespace PuzzleCore.Gen
         /// </summary>
         public static LotGradeResult Grade(PackId pack, LevelIndex slot)
         {
-            if (!LevelId.For(pack, slot).TryGet(out LevelId id))
-            {
-                throw new ArgumentException("The pack id leaves no room for the level id of slot " + slot.ToString() + ".", nameof(pack));
-            }
-
-            return LotPackBuilder.Build(pack, slot) switch
-            {
-                BuildResult.Built built => new LotGradeResult.Graded(Graded(id, pack, slot, built.Level)),
-                BuildResult.Rejected rejected => new LotGradeResult.Rejected(rejected.Reason),
-                _ => throw new NotSupportedException("BuildResult is a closed set."),
-            };
+            LevelId id = RequiredId(pack, slot);
+            return Graded(id, pack, slot, LotPackBuilder.Build(pack, slot));
         }
+
+        /// <summary>Grades a slot as the pack built it (<see cref="LotPackSequence"/>); its id is required as above.</summary>
+        public static LotGradeResult Grade(PackId pack, PackSlot slot) => Graded(RequiredId(pack, slot.Slot), pack, slot.Slot, slot.Result);
 
         /// <summary>
         /// Whether slots 0 to slotCount - 1 of the pack all have level ids (<see cref="LevelId.For"/>). Ids grow with
@@ -70,13 +64,22 @@ namespace PuzzleCore.Gen
         /// <summary>The fingerprint of the level's canonical text, in the form records and presentation files carry.</summary>
         internal static LevelFingerprint FingerprintOf(LotLevel level) => LevelFingerprint.OfText(LotText.Write(level));
 
-        private static GradedLot Graded(LevelId id, PackId pack, LevelIndex slot, BuiltLevel built) => new(
-            Id: id,
-            Slot: slot,
-            Fingerprint: FingerprintOf(built.Level),
-            Built: built,
-            Grade: LotGrades.Of(built, pack, slot),
-            Branching: LotFeatures.Branching(built),
-            BuriedThird: LotFeatures.BuriedThird(built.Level));
+        private static LevelId RequiredId(PackId pack, LevelIndex slot) => LevelId.For(pack, slot).TryGet(out LevelId id)
+            ? id
+            : throw new ArgumentException("The pack id leaves no room for the level id of slot " + slot.ToString() + ".", nameof(pack));
+
+        private static LotGradeResult Graded(LevelId id, PackId pack, LevelIndex slot, BuildResult build) => build switch
+        {
+            BuildResult.Built built => new LotGradeResult.Graded(new GradedLot(
+                Id: id,
+                Slot: slot,
+                Fingerprint: FingerprintOf(built.Level.Level),
+                Built: built.Level,
+                Grade: LotGrades.Of(built.Level, pack, slot),
+                Branching: LotFeatures.Branching(built.Level),
+                BuriedThird: LotFeatures.BuriedThird(built.Level.Level))),
+            BuildResult.Rejected rejected => new LotGradeResult.Rejected(rejected.Reason),
+            _ => throw new NotSupportedException("BuildResult is a closed set."),
+        };
     }
 }
