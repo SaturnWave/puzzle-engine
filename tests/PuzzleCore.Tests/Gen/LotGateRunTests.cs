@@ -123,9 +123,10 @@ namespace PuzzleCore.Tests.Gen
         {
             var rejected = new PackSlot(new LevelIndex(0), new BuildResult.Rejected(BuildFailure.PlainRejected));
 
-            Assert.Equal(LotGateRun.MaxSlotsPerLevel * 5, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 1_000), 5).Count);
+            Assert.Equal(10, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 1_000), 5).Count);
             Assert.Equal(3, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), 5).Count);
             Assert.Empty(LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), -1));
         }
 
         [Fact]

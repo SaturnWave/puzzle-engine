@@ -74,6 +74,11 @@ namespace PuzzleCore.Tests.Gen
             Assert.StartsWith("rewind fallback: needed at 0 of ", lines[11], StringComparison.Ordinal);
             Assert.StartsWith("gate campaign-jam: built 25 of 25 slots (1 covered), ", lines[12], StringComparison.Ordinal);
             Assert.Contains(" ms, so the greybox pack's 40 + 40 levels in about ", lines[12], StringComparison.Ordinal);
+
+            // Loose bounds that no stall reaches, but a clock that never ran or never stopped does: each of the 12 fail
+            // screens is timed as the fastest of three runs, and a covered level takes some time to build.
+            Assert.InRange(Milliseconds(lines[10], "p95 "), 0.0, 10_000.0);
+            Assert.True(Milliseconds(lines[12], "a covered level ") > 0.0, "The covered level's build time is not measured: " + lines[12]);
             Assert.StartsWith(
                 "loader rejects 0, Multiple 0, other uniqueness answers 0, wrong answers 0, par paths that do not win 0, PeakPar mismatches 0; builder: ",
                 lines[13], StringComparison.Ordinal);
@@ -88,6 +93,14 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(LotBenchFiles.SamplesHeader, rows[0]);
             Assert.True(rows.Length > 4, "The samples file holds no rows.");
             Assert.NotEmpty(Directory.GetFiles(_folder, "*.pc-record.json"));
+        }
+
+        /// <summary>The number of milliseconds printed right after <paramref name="label"/>, as in "p95 2.3 ms".</summary>
+        private static double Milliseconds(string line, string label)
+        {
+            int start = line.IndexOf(label, StringComparison.Ordinal) + label.Length;
+            int end = line.IndexOf(" ms", start, StringComparison.Ordinal);
+            return double.Parse(line.AsSpan(start, end - start), System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 }

@@ -157,6 +157,8 @@ namespace PuzzleCore.Tests.Gen
                     GateCriterion.FailPositions, "199 fail positions, under 200"),
                 (full with { ScreenMicroseconds = ReadOnlyArray.CopyOf(full.ScreenMicroseconds.Take(199)) },
                     GateCriterion.ScreenTimes, "199 fail screens timed, for 200 fail positions"),
+                (full with { ScreenMicroseconds = ReadOnlyArray.CopyOf(full.ScreenMicroseconds.Append(1L)) },
+                    GateCriterion.ScreenTimes, "201 fail screens timed, for 200 fail positions"),
                 (full with { WorstScreenMicroseconds = Option.None<long>() },
                     GateCriterion.WorstScreenTimed, "no solve ran out of the fail-screen budgets, so their worst case is not timed"),
                 (full with { Gate = full.Gate with { Built = BenchVerdict.GateLevels - 1 } },
