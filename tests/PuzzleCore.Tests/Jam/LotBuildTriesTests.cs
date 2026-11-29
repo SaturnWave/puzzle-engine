@@ -49,6 +49,17 @@ namespace PuzzleCore.Tests.Jam
         }
 
         [Fact]
+        public void A_slot_the_coverer_rejects_still_carries_the_checks_its_tries_ran()
+        {
+            // cover-hunt-111160's slot 44 is a D2 slot whose coverer gives up after its 20 tries (LotGradingTests).
+            var rejected = Assert.IsType<BuildResult.Rejected>(LotPackBuilder.Build(PackId.Parse("cover-hunt-111160").Or(default), new LevelIndex(44)));
+
+            Assert.Equal(BuildFailure.CoverRejected, rejected.Reason);
+            Assert.True(rejected.ClueChecks.Checks >= LotCoverer.TriesPerSlot, "Fewer checks than the coverer's tries: " + rejected.ClueChecks);
+            Assert.Equal(0, rejected.ClueChecks.Overruns);
+        }
+
+        [Fact]
         public void The_generators_budgets_belong_to_generator_version_1()
         {
             // TC16: a budget that changes generated levels bumps generatorVersion, and a pin it moves is re-pinned only

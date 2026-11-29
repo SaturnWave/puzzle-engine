@@ -102,6 +102,40 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
+        public void A_run_at_every_edge_of_the_gate_still_passes()
+        {
+            // Every fail screen and the worst case take exactly the aim on the phone, and each budget loses 1% of its own runs.
+            BenchEvidence full = Evidence();
+            long aim = BenchVerdict.FailScreenAimMs * 1000L;
+            BenchEvidence atTheAim = full with
+            {
+                ScreenMicroseconds = ReadOnlyArray.CopyOf(Enumerable.Repeat(aim, 200)),
+                WorstScreenMicroseconds = Option.Some(aim),
+            };
+            BenchEvidence peakParAtOnePercent = full with { Build = full.Build with { Budgets = new BuildBudgets(300, 3, new ClueChecks(100, 1), 0) } };
+            BenchEvidence cluesAtOnePercent = full with { Build = full.Build with { Budgets = new BuildBudgets(100, 1, new ClueChecks(300, 3), 0) } };
+
+            Assert.IsType<BenchJudgement.Passed>(BenchVerdict.Judge(atTheAim));
+            Assert.IsType<BenchJudgement.Passed>(BenchVerdict.Judge(peakParAtOnePercent));
+            Assert.IsType<BenchJudgement.Passed>(BenchVerdict.Judge(cluesAtOnePercent));
+        }
+
+        [Fact]
+        public void A_bench_that_misses_one_shape_of_its_plan_is_not_judged()
+        {
+            BenchEvidence full = Evidence();
+            BenchShape missing = LotBenchPlan.Shapes[0];
+            BenchEvidence oneShort = full with
+            {
+                Build = full.Build with { Levels = ReadOnlyArray.CopyOf(full.Build.Levels.Where(level => LotBenchPlan.ShapeOf(level.Slot) != missing)) },
+            };
+
+            var judgement = Assert.IsType<BenchJudgement.NotJudged>(BenchVerdict.Judge(oneShort));
+
+            Assert.Equal(new[] { "1 of the bench plan's shapes have no built level" }, judgement.Reasons);
+        }
+
+        [Fact]
         public void A_run_too_small_for_the_gate_is_not_judged_and_says_what_it_lacks()
         {
             BenchEvidence full = Evidence();

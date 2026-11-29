@@ -150,7 +150,8 @@ public interface ILevelGenerator<TLevel>   // not in code yet: a shared shape fo
 // In code today, Jam's generator is static: LotGenerator.Generate(PackId, LevelIndex, LotPlan[, NoveltyWindow]),
 // seeded from Seed.ForPack, with fixed 200,000-node budgets (LotCoverer too). It returns Generated(GeneratedLot)
 // | Rejected(one TryFailure per try). GeneratorVersion is in PuzzleCore.Packs (P7); Jam stamps
-// LotPackBuilder.GeneratorVersion.
+// LotPackBuilder.GeneratorVersion. Since P9 a GeneratedLot also names why each try before it failed, and a BuildResult
+// carries its failed plain tries and the coverer's clue checks (ClueChecks), for the bench to count what the budgets lose.
 
 public abstract record SolveResult<TMove> { private SolveResult() { }
     public sealed record Solved(ReadOnlyArray<TMove> Path) : SolveResult<TMove>;  // Path.Length = Par

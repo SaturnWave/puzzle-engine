@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using PuzzleCore.Gen;
@@ -92,6 +93,26 @@ namespace PuzzleCore.Tests.Gen
             Assert.True(LotGateRun.RoundTrips(text));
             Assert.False(LotGateRun.RoundTrips("not a level text"));
             Assert.False(LotGateRun.RoundTrips(text + "\nextra=1"));
+        }
+
+        [Fact]
+        public void A_text_that_loads_but_is_not_the_canonical_text_does_not_round_trip()
+        {
+            // The reader takes pillars in any order and the loader keeps them as a set, so the writer puts them back ascending:
+            // only the write-back comparison tells the reversed text from the canonical one.
+            LotLevel level = Enumerable.Range(30, 20)
+                .Select(slot => LotPackBuilder.Build(Campaign, new LevelIndex(slot)))
+                .OfType<BuildResult.Built>()
+                .Select(built => built.Level.Level)
+                .First(candidate => System.Numerics.BitOperations.PopCount(candidate.Pillars) >= 2);
+            string text = LotText.Write(level);
+            string pillars = text.Split('\n').Single(line => line.StartsWith("pillars=", StringComparison.Ordinal));
+            string reversed = text.Replace(pillars, "pillars=" + string.Join(",", pillars.Substring("pillars=".Length).Split(',').Reverse()), StringComparison.Ordinal);
+
+            var read = Assert.IsType<LotTextResult.Read>(LotText.Read(reversed));
+            Assert.IsType<LoadResult.Loaded>(LotLoader.Load(read.Definition));
+            Assert.NotEqual(text, reversed);
+            Assert.False(LotGateRun.RoundTrips(reversed));
         }
 
         private static PackSlot Slot(BuiltLevel level) => new(new LevelIndex(0), new BuildResult.Built(level));

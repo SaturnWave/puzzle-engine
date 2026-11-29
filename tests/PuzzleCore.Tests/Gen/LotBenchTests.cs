@@ -274,15 +274,20 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void An_overrun_is_a_full_solve_below_peak_par_that_runs_out_of_its_budget()
         {
-            BenchBuild build = LotBench.Build(6);
+            // A level whose PeakPar is two or more above the set size has several solves below it, of which only the first
+            // that runs out is its overrun: with a one-node budget, the solve at the set size. Slot 21 is the bench pack's
+            // first level with a PeakPar of 5.
+            BenchBuild build = LotBench.Build(22);
             var tiny = new NodeBudget(1);
 
             ReadOnlyArray<BenchOverrun> overruns = LotBench.OverrunsOf(build.Levels, tiny);
 
+            Assert.Contains(build.Levels, level => level.Built.PeakPar.Value >= LotSolver.SetSize + 2);
             Assert.Equal(build.Levels.Count(level => level.Built.PeakPar.Value > LotSolver.SetSize), overruns.Count);
+            Assert.Equal(overruns.Count, overruns.Select(overrun => overrun.Level.Slot).Distinct().Count());
             Assert.All(overruns, overrun =>
             {
-                Assert.InRange(overrun.Bays.Value, LotSolver.SetSize, overrun.Level.Built.PeakPar.Value - 1);
+                Assert.Equal(LotSolver.SetSize, overrun.Bays.Value);
                 Assert.IsType<SolveResult<Exit>.BudgetExceeded>(LotSolver.Solve(overrun.Level.Built.Level, overrun.Bays, overrun.Budget));
             });
             Assert.Empty(LotBench.OverrunsOf(build.Levels, Ample));
@@ -305,6 +310,57 @@ namespace PuzzleCore.Tests.Gen
             Assert.True(planted.TryGet(out (BenchFail Fail, int Budget) found), "No fail position has a shorter rewind that wins with fewer nodes than the longest.");
             Assert.Equal(1, LotBench.RewindFallbackCases(new[] { found.Fail }, new NodeBudget(found.Budget)));
             Assert.Equal(0, LotBench.RewindFallbackCases(fails, Ample));
+        }
+
+        [Fact]
+        public void The_rewind_fallback_tries_the_rewind_one_move_short_of_the_limit()
+        {
+            BenchBuild build = LotBench.Build(12);
+            Option<(BenchFail Fail, int Budget)> planted = Option.None<(BenchFail, int)>();
+            foreach (BenchFail fail in LotBench.FailsOf(build.Levels))
+            {
+                if (!planted.HasValue)
+                {
+                    planted = OneShortCase(fail);
+                }
+            }
+
+            Assert.True(planted.TryGet(out (BenchFail Fail, int Budget) found), "No fail position wins only from one move short of its rewind limit.");
+            Assert.Equal(1, LotBench.RewindFallbackCases(new[] { found.Fail }, new NodeBudget(found.Budget)));
+        }
+
+        /// <summary>
+        /// A budget that the rewind one move short of the limit wins within, while the longest allowed rewind needs more nodes
+        /// and no shorter rewind wins within it: only that rewind can need the fallback.
+        /// </summary>
+        private static Option<(BenchFail Fail, int Budget)> OneShortCase(BenchFail fail)
+        {
+            LotLevel level = fail.Level.Built.Level;
+            int limit = fail.Attempt.RewindLimit.Value;
+            if (limit < 2
+                || !fail.Attempt.PeekRewind(fail.Attempt.RewindLimit).TryGet(out LotState longest)
+                || !fail.Attempt.PeekRewind(new MoveCount(limit - 1)).TryGet(out LotState oneShort))
+            {
+                return Option.None<(BenchFail, int)>();
+            }
+
+            Measured<SolveResult<Exit>> solved = LotSolver.SolveFromMeasured(level, oneShort, Ample);
+            int budget = solved.Nodes.Value;
+            if (!(solved.Result is SolveResult<Exit>.Solved) || budget < 1 || budget >= LotSolver.SolveFromMeasured(level, longest, Ample).Nodes.Value)
+            {
+                return Option.None<(BenchFail, int)>();
+            }
+
+            for (int moves = 1; moves < limit - 1; moves++)
+            {
+                if (fail.Attempt.PeekRewind(new MoveCount(moves)).TryGet(out LotState shorter)
+                    && LotSolver.SolveFrom(level, shorter, new NodeBudget(budget)) is SolveResult<Exit>.Solved)
+                {
+                    return Option.None<(BenchFail, int)>();
+                }
+            }
+
+            return Option.Some((fail, budget));
         }
 
         /// <summary>A budget that a shorter rewind of the fail wins within while the longest allowed rewind needs more nodes.</summary>

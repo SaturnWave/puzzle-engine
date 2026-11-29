@@ -142,7 +142,9 @@ namespace PuzzleCore.Gen
 
             public static int Of(LotLevel level) => new MinPeak(level).From(0U);
 
-            // The memo holds the peak plus one, so 0 means not computed yet.
+            // The memo holds the peak plus one, so 0 means not computed yet. No state is a dead end: a built level can be
+            // cleared, and a vehicle that leaves never blocks another, so some vehicle can always leave and best is always set
+            // (left at int.MaxValue, best + 1 would overflow and throw under checked arithmetic).
             private int From(uint exited)
             {
                 if (exited == _level.AllExitedMask)
