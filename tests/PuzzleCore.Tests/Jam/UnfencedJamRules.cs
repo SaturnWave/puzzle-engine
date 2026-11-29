@@ -9,13 +9,17 @@ namespace PuzzleCore.Tests.Jam
     /// fence their rewinds at the last reveal, but the shared contract keeps the unfenced value, so
     /// this keeps Attempt's unfenced path tested on a real game.
     /// </summary>
-    internal sealed class UnfencedJamRules : IPuzzleRules<LotState, Exit, ExitRejection>
+    internal sealed class UnfencedJamRules : IPuzzleRules<LotState, Exit, ExitRejection>, IInsightRules<LotState>
     {
         private readonly JamRules _jam;
 
         public UnfencedJamRules(LotLevel level) => _jam = new JamRules(level);
 
         public RewindFence RewindFence => RewindFence.None;
+
+        public InsightTiming InsightTiming => _jam.InsightTiming;
+
+        public bool IsHidden(in LotState state, HiddenCell cell) => _jam.IsHidden(state, cell);
 
         public void AppendLegalMoves(in LotState state, List<Exit> into) => _jam.AppendLegalMoves(state, into);
 

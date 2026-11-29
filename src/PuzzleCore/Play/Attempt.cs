@@ -18,6 +18,7 @@ namespace PuzzleCore.Play
         BoosterInCompetitiveMode,
         InsightLimit,
         ActionAfterEnd,
+        InsightUnavailable,
     }
 
     /// <summary>What one action did: Done(events), Illegal(the game's rejection: a free bump) or Refused(reason).</summary>
@@ -259,7 +260,10 @@ namespace PuzzleCore.Play
         /// </summary>
         public Option<TState> PeekSpare() => SpareUsed ? Option.None<TState>() : _rules.TryWithOneSpare(Current);
 
-        /// <summary>Shows one hidden cell (Campaign only, at most once per attempt). It changes nothing in the rules state.</summary>
+        /// <summary>
+        /// Shows one hidden cell (Campaign only, at most once per attempt). It changes nothing in the rules state. Under
+        /// rules that are <see cref="IInsightRules{TState}"/>, an Insight they do not allow is refused and not spent.
+        /// </summary>
         public StepResult<TRejection> UseInsight(HiddenCell cell)
         {
             if (BoosterRefusal().TryGet(out InvalidReason refusal))
@@ -272,9 +276,29 @@ namespace PuzzleCore.Play
                 return Refuse(InvalidReason.InsightLimit);
             }
 
+            if (!MayShow(cell))
+            {
+                return Refuse(InvalidReason.InsightUnavailable);
+            }
+
             InsightUsed = true;
             Seen = Seen.With(cell);
             return new StepResult<TRejection>.Done(ReadOnlyArray.Empty<PuzzleEvent>());
+        }
+
+        /// <summary>
+        /// Whether the game lets an Insight show this cell now (Q27): it is hidden in the current state and not yet seen
+        /// and, unless the game allows Insight at any time, the attempt is in play. Every cell for rules without them.
+        /// </summary>
+        private bool MayShow(HiddenCell cell)
+        {
+            if (!(_rules is IInsightRules<TState> insight))
+            {
+                return true;
+            }
+
+            bool isTheRightTime = insight.InsightTiming == InsightTiming.AnyTime || Outcome is Outcome.InPlay;
+            return isTheRightTime && !Seen.Contains(cell) && insight.IsHidden(Current, cell);
         }
 
         public StepResult<TRejection> Concede()

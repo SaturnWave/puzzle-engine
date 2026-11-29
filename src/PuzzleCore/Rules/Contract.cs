@@ -55,6 +55,16 @@ namespace PuzzleCore.Rules
         AtReveal,
     }
 
+    /// <summary>When a game allows Insight. A game rule, like the rewind fence. Closed set.</summary>
+    public enum InsightTiming
+    {
+        /// <summary>At any point of an attempt that has not ended, a fail screen included.</summary>
+        AnyTime,
+
+        /// <summary>Only while the attempt is in play (Covered Lot, Q27).</summary>
+        InPlayOnly,
+    }
+
     /// <summary>The result of trying one move: Applied(next, events) or Illegal(reason). Illegal moves cost nothing.</summary>
     public abstract record MoveResult<TState, TRejection>
         where TState : struct
@@ -96,5 +106,24 @@ namespace PuzzleCore.Rules
         /// 2026-11-08 makes the rewind limit an input from each game.
         /// </summary>
         RewindFence RewindFence { get; }
+    }
+
+    /// <summary>
+    /// What a game with hidden cells lets an Insight show (Q27). Optional, next to
+    /// <see cref="IPuzzleRules{TState, TMove, TRejection}"/>, so that rules without it keep compiling. An attempt whose
+    /// rules implement it refuses an Insight with InsightUnavailable, and does not spend it, unless the cell is hidden in
+    /// the current state and not yet seen and, under <see cref="InsightTiming.InPlayOnly"/>, the attempt is in play.
+    /// Without it, the attempt only limits Insight to once.
+    /// </summary>
+    public interface IInsightRules<TState>
+        where TState : struct
+    {
+        InsightTiming InsightTiming { get; }
+
+        /// <summary>
+        /// Whether the cell started hidden and no move has revealed it in <paramref name="state"/>. An Insight changes
+        /// only the attempt's SeenSet, which the attempt checks itself.
+        /// </summary>
+        bool IsHidden(in TState state, HiddenCell cell);
     }
 }

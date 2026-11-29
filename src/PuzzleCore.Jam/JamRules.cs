@@ -10,7 +10,7 @@ namespace PuzzleCore.Jam
     /// the bay order: three of one colour in the bays leave together and the rest close up to the
     /// left. Won when the lot is empty; Failed(SlotsFull) when every bay is full after clears.
     /// </summary>
-    public sealed class JamRules : IPuzzleRules<LotState, Exit, ExitRejection>
+    public sealed class JamRules : IPuzzleRules<LotState, Exit, ExitRejection>, IInsightRules<LotState>
     {
         public const int SetSize = 3;
 
@@ -80,6 +80,16 @@ namespace PuzzleCore.Jam
         /// (shared-design.md §2).
         /// </summary>
         public RewindFence RewindFence => RewindFence.AtReveal;
+
+        /// <summary>Covered Lot's Insight works only while the attempt is in play (Q27).</summary>
+        public InsightTiming InsightTiming => InsightTiming.InPlayOnly;
+
+        /// <summary>
+        /// Insight's hidden cells are the covered vehicles still in the lot (Q27); the cell is the vehicle's PieceId. The
+        /// attempt refuses one already seen.
+        /// </summary>
+        public bool IsHidden(in LotState state, HiddenCell cell) =>
+            cell.Value < Level.VehicleCount && IsCovered(state, new PieceId(cell.Value));
 
         /// <summary>Whether the vehicle is still under its cover in this state.</summary>
         public bool IsCovered(in LotState state, PieceId piece) => Level.VehicleOf(piece).StartsCovered && !state.HasExited(piece);
