@@ -9,7 +9,10 @@ using Xunit;
 
 namespace PuzzleCore.Tests.Gen
 {
-    /// <summary>The gen command as a user runs it: the pack and its reports written into the output folder (P7).</summary>
+    /// <summary>
+    /// The gen command as a user runs it: the pack and its reports written into the output folder (P7), a rejected slot
+    /// listed in the build report and exit code 1.
+    /// </summary>
     public sealed class GenCommandTests : IDisposable
     {
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "puzzle-gen-cli-" + Guid.NewGuid().ToString("N"));
@@ -20,6 +23,21 @@ namespace PuzzleCore.Tests.Gen
             {
                 Directory.Delete(_folder, recursive: true);
             }
+        }
+
+        [Fact]
+        public void A_rejected_slot_is_listed_in_the_build_report_and_left_out_of_the_pack()
+        {
+            // rung-sample-01's slot 39 is rejected by the plain generator.
+            CliResult result = CliProcess.Run("gen", "rung-sample-01", "40", _folder);
+
+            Assert.Equal(1, result.ExitCode);
+            Assert.Contains("\n  39  REJECTED  PlainRejected\nbuilt 39/40, ", result.Output, StringComparison.Ordinal);
+            PackFile pack = Assert.IsType<PackReadResult.Read>(PackJson.Read(File.ReadAllText(Path.Combine(_folder, "rung-sample-01.pack.json")))).File;
+            Assert.Equal(Enumerable.Range(0, 39), pack.Levels.Select(level => level.Slot.Value));
+            string[] report = File.ReadAllText(Path.Combine(_folder, "rung-sample-01.build.csv")).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(2, report.Length);
+            Assert.StartsWith("rung-sample-01-0039,39,PlainRejected,", report[1], StringComparison.Ordinal);
         }
 
         [Fact]

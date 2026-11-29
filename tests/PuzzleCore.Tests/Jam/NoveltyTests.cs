@@ -71,6 +71,7 @@ namespace PuzzleCore.Tests.Jam
 
             NoveltyWindow window = shapes.Aggregate(NoveltyWindow.Empty, (before, shape) => before.With(shape));
 
+            Assert.Equal(20, NoveltyWindow.Size);
             Assert.Equal(shapes.Count, shapes.Distinct().Count());
             Assert.False(window.Holds(shapes[0]));
             Assert.All(shapes.Skip(1), shape => Assert.True(window.Holds(shape)));

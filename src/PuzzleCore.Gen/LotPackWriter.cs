@@ -19,14 +19,21 @@ namespace PuzzleCore.Gen
         /// Slots 0 to <paramref name="slotCount"/> - 1 of the pack, built and graded. <paramref name="onSlot"/> hears each
         /// slot in order as it is graded. Refuses a negative count and a pack id that leaves no room for the level ids.
         /// </summary>
-        public static GradedLotPack Build(PackId pack, int slotCount, Action<PackSlot, LotGradeResult>? onSlot = null)
+        public static GradedLotPack Build(PackId pack, int slotCount, Action<PackSlot, LotGradeResult>? onSlot = null) =>
+            Build(pack, slotCount, NoveltyWindow.Empty, onSlot);
+
+        /// <summary>
+        /// As <see cref="Build(PackId, int, Action{PackSlot, LotGradeResult})"/>, with slot 0 already novel against the
+        /// levels in <paramref name="before"/> (<see cref="LotPackSequence(PackId, NoveltyWindow)"/>); a pack has none.
+        /// </summary>
+        public static GradedLotPack Build(PackId pack, int slotCount, NoveltyWindow before, Action<PackSlot, LotGradeResult>? onSlot = null)
         {
             if (!LotGrading.HasRoomForIds(pack, slotCount))
             {
                 throw new ArgumentException("The pack id leaves no room for the level ids of its slots.", nameof(pack));
             }
 
-            var sequence = new LotPackSequence(pack);
+            var sequence = new LotPackSequence(pack, before);
             var levels = new List<GradedLot>();
             var rejected = new List<RejectedSlot>();
             for (int index = 0; index < slotCount; index++)

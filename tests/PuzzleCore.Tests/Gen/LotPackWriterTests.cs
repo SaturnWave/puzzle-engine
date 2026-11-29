@@ -51,6 +51,20 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
+        public void The_writer_holds_each_slot_to_the_novelty_window()
+        {
+            // The window holds slot 0's own level before the pack starts, so the writer's slot 0 must be another level,
+            // and its grade that level's.
+            BuiltLevel alone = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(Pack, new LevelIndex(0))).Level;
+
+            GradedLot written = Assert.Single(LotPackWriter.Build(Pack, 1, NoveltyWindow.Empty.With(LotShape.Of(alone.Level))).Levels);
+
+            Assert.NotEqual(LotShape.Of(alone.Level), LotShape.Of(written.Built.Level));
+            Assert.Equal(LotText.Fingerprint(written.Built.Level), written.Fingerprint.Hex);
+            Assert.Equal(LotGrades.Of(written.Built, Pack, new LevelIndex(0)), written.Grade);
+        }
+
+        [Fact]
         public void The_writer_tells_of_every_slot_in_order()
         {
             Assert.Equal(
