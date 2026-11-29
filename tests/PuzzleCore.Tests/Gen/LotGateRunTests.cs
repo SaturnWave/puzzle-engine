@@ -127,6 +127,9 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(3, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), 5).Count);
             Assert.Empty(LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), 0));
             Assert.Throws<ArgumentOutOfRangeException>(() => LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), -1));
+
+            // The cap of two slots a level does not overflow for the largest count.
+            Assert.Equal(3, LotGateRun.UntilBuilt(Enumerable.Repeat(rejected, 3), int.MaxValue).Count);
         }
 
         [Fact]

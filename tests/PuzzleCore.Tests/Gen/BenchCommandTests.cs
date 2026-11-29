@@ -75,9 +75,11 @@ namespace PuzzleCore.Tests.Gen
             Assert.StartsWith("gate campaign-jam: built 25 of 25 slots (1 covered), ", lines[12], StringComparison.Ordinal);
             Assert.Contains(" ms, so the greybox pack's 40 + 40 levels in about ", lines[12], StringComparison.Ordinal);
 
-            // Loose bounds that no stall reaches, but a clock that never ran or never stopped does: each of the 12 fail
-            // screens is timed as the fastest of three runs, and a covered level takes some time to build.
-            Assert.InRange(Milliseconds(lines[10], "p95 "), 0.0, 10_000.0);
+            // Loose bounds that no stall reaches, but a clock that never ran or never stopped does. Each of the 12 fail screens
+            // is timed as the fastest of three runs, and each of its solves allocates a table of about 256 KB, so its p95 on the
+            // phone prints at least 0.1 ms; and a covered level takes some time to build.
+            Assert.InRange(Milliseconds(lines[10], "p95 "), 0.1, 10_000.0);
+            Assert.InRange(Milliseconds(lines[10], "with the fail cause too: p95 "), 0.1, 10_000.0);
             Assert.True(Milliseconds(lines[12], "a covered level ") > 0.0, "The covered level's build time is not measured: " + lines[12]);
             Assert.StartsWith(
                 "loader rejects 0, Multiple 0, other uniqueness answers 0, wrong answers 0, par paths that do not win 0, PeakPar mismatches 0; builder: ",

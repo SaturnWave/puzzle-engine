@@ -67,7 +67,8 @@ namespace PuzzleCore.Gen
             var taken = new List<PackSlot>();
             int built = 0;
             using IEnumerator<PackSlot> next = slots.GetEnumerator();
-            while (built < levels && taken.Count < MaxSlotsPerLevel * levels && next.MoveNext())
+            long maxSlots = (long)MaxSlotsPerLevel * levels;
+            while (built < levels && taken.Count < maxSlots && next.MoveNext())
             {
                 taken.Add(next.Current);
                 built += next.Current.Result is BuildResult.Built ? 1 : 0;

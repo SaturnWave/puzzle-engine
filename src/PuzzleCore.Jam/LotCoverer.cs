@@ -304,7 +304,6 @@ namespace PuzzleCore.Jam
             return LotLoader.Load(definition) is LoadResult.Loaded loaded ? Option.Some(loaded.Level) : Option.None<LotLevel>();
         }
 
-        /// <summary>The coverer's grade and uniqueness checks under its budget, counted with the ones that ran out.</summary>
         /// <summary>Runs the coverer's checks with its budget and counts each one (<see cref="ClueChecks.Plus(DeductionGrade)"/>).</summary>
         private sealed class CheckCounter
         {

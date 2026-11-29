@@ -125,12 +125,16 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void A_run_at_every_edge_of_the_gate_still_passes()
         {
-            // Every fail screen and the worst case take exactly the aim on the phone; each budget loses 1% of its own runs; the
-            // gate run has exactly its 1,000 levels and 100 covered ones; and the greybox pack takes exactly its 60 s.
+            // Every fail screen and the worst case take exactly the aim on the phone, or 10 screens in 200 are over it (the p95
+            // is still the aim); one sample in 100 is over its check's budget (the p99 is still within it); each budget loses 1%
+            // of its own runs; the gate run has exactly its 1,000 levels and 100 covered ones; the greybox pack takes its 60 s.
             BenchEvidence full = Evidence();
+            List<BenchSample> oneOver = Samples(Enumerable.Repeat(1, 99).Append(LotBudgets.NearMiss.Nodes + 1));
             BenchEvidence[] atTheEdges =
             {
                 full with { ScreenMicroseconds = ReadOnlyArray.CopyOf(Enumerable.Repeat(Aim, 200)), WorstScreenMicroseconds = Option.Some(Aim) },
+                full with { ScreenMicroseconds = ReadOnlyArray.CopyOf(Enumerable.Repeat(Aim + 1, 10).Concat(Enumerable.Repeat(Aim, 190))) },
+                full with { Checks = ReadOnlyArray.CopyOf(full.Checks.Select(check => check.Check == BenchCheck.NearMiss ? check with { Samples = ReadOnlyArray.CopyOf(oneOver) } : check)) },
                 full with { Build = full.Build with { Budgets = new BuildBudgets(300, 3, new ClueChecks(100, 1), 0) } },
                 full with { Build = full.Build with { Budgets = new BuildBudgets(100, 1, new ClueChecks(300, 3), 0) } },
                 full with { Gate = full.Gate with { Built = BenchVerdict.GateLevels, Covered = BenchVerdict.MinimumSamples } },
@@ -143,9 +147,33 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void Each_piece_of_missing_evidence_leaves_the_gate_not_judged_with_its_own_criterion()
         {
+            Assert.All(LackingCases(), row => Assert.Equal(
+                new[] { new GateReason(row.Criterion, row.Text) },
+                Assert.IsType<BenchJudgement.NotJudged>(BenchVerdict.Judge(row.Evidence)).Reasons));
+        }
+
+        [Fact]
+        public void Each_kind_of_failure_fails_the_gate_with_its_own_criterion()
+        {
+            Assert.All(FailingCases(), row => Assert.Equal(
+                new[] { new GateReason(row.Criterion, row.Text) },
+                Assert.IsType<BenchJudgement.Failed>(BenchVerdict.Judge(row.Evidence)).Reasons));
+        }
+
+        [Fact]
+        public void Every_criterion_of_the_gate_has_a_case_that_stops_it()
+        {
+            Assert.Equal(
+                Enum.GetValues<GateCriterion>().OrderBy(criterion => criterion),
+                LackingCases().Concat(FailingCases()).Select(row => row.Criterion).Distinct().OrderBy(criterion => criterion));
+        }
+
+        /// <summary>Evidence that lacks one thing the gate needs, with the one reason that leaves it not judged.</summary>
+        private static (BenchEvidence Evidence, GateCriterion Criterion, string Text)[] LackingCases()
+        {
             BenchEvidence full = Evidence();
             BenchShape missing = LotBenchPlan.Shapes[0];
-            (BenchEvidence Evidence, GateCriterion Criterion, string Text)[] lacking =
+            return new (BenchEvidence Evidence, GateCriterion Criterion, string Text)[]
             {
                 (full with { Build = full.Build with { Levels = ReadOnlyArray.CopyOf(full.Build.Levels.Where(level => LotBenchPlan.ShapeOf(level.Slot) != missing)) } },
                     GateCriterion.BenchShapes, "1 of the bench plan's shapes have no built level"),
@@ -168,17 +196,13 @@ namespace PuzzleCore.Tests.Gen
                 (full with { Greybox = Option.None<GreyboxEstimate>() },
                     GateCriterion.GreyboxEstimated, "the gate run built no covered or no plain level, so the greybox pack's build time is not estimated"),
             };
-
-            Assert.All(lacking, row => Assert.Equal(
-                new[] { new GateReason(row.Criterion, row.Text) },
-                Assert.IsType<BenchJudgement.NotJudged>(BenchVerdict.Judge(row.Evidence)).Reasons));
         }
 
-        [Fact]
-        public void Each_kind_of_failure_fails_the_gate_with_its_own_criterion()
+        /// <summary>Evidence with one thing wrong, with the one reason that fails the gate.</summary>
+        private static (BenchEvidence Evidence, GateCriterion Criterion, string Text)[] FailingCases()
         {
             BenchEvidence full = Evidence();
-            (BenchEvidence Evidence, GateCriterion Criterion, string Text)[] broken =
+            return new (BenchEvidence Evidence, GateCriterion Criterion, string Text)[]
             {
                 (full with { Checks = ReadOnlyArray.CopyOf(full.Checks.Select(check => check.Check == BenchCheck.NearMiss ? Timed(check.Check, LotBudgets.NearMiss.Nodes + 1) : check)) },
                     GateCriterion.CheckBudget, "nearMiss's p99 single solve is over its budget, or a solve ran out"),
@@ -199,28 +223,6 @@ namespace PuzzleCore.Tests.Gen
                 (full with { Greybox = Option.Some(new GreyboxEstimate(CoveredTicksPerLevel: 10_000_001, PlainTicksPerLevel: 5_000_000)) },
                     GateCriterion.GreyboxBuild, "the greybox pack's 40 covered and 40 plain levels would take over 60 s to build"),
             };
-
-            Assert.All(broken, row => Assert.Equal(
-                new[] { new GateReason(row.Criterion, row.Text) },
-                Assert.IsType<BenchJudgement.Failed>(BenchVerdict.Judge(row.Evidence)).Reasons));
-        }
-
-        [Fact]
-        public void Every_criterion_of_the_gate_has_a_case_that_stops_it()
-        {
-            // The two tables above, by criterion: each one alone stops the gate.
-            GateCriterion[] lacking =
-            {
-                GateCriterion.BenchShapes, GateCriterion.CheckPresent, GateCriterion.CheckSamples, GateCriterion.FailPositions, GateCriterion.ScreenTimes,
-                GateCriterion.WorstScreenTimed, GateCriterion.GateLevels, GateCriterion.GateCovered, GateCriterion.GreyboxEstimated,
-            };
-            GateCriterion[] failing =
-            {
-                GateCriterion.CheckBudget, GateCriterion.PeakParOverruns, GateCriterion.ClueOverruns, GateCriterion.GeneratorFaults, GateCriterion.ScreenP95,
-                GateCriterion.WorstScreen, GateCriterion.RewindFallback, GateCriterion.GateFaults, GateCriterion.GreyboxBuild,
-            };
-
-            Assert.Equal(Enum.GetValues<GateCriterion>().OrderBy(criterion => criterion), lacking.Concat(failing).OrderBy(criterion => criterion));
         }
 
         [Fact]
