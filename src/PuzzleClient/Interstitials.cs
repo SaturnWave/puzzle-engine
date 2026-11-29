@@ -82,7 +82,10 @@ namespace PuzzleClient
         /// <summary>Within 5 minutes of a rewarded ad (K8).</summary>
         RecentRewardedAd,
 
-        /// <summary>The player has watched the day's limit of rewarded ads, 3, this UTC day (K24, Q33).</summary>
+        /// <summary>
+        /// The player has watched K24's N rewarded ads this UTC day, 3 to start (Q33), which ends interstitials for the
+        /// rest of it. This is not the rewarded ads' own cap of 5 a day (Q4).
+        /// </summary>
         RewardedAdDayLimit,
 
         /// <summary>The day's limit of interstitials, 6, has shown this UTC day (K8).</summary>
@@ -146,9 +149,10 @@ namespace PuzzleClient
 
         /// <summary>
         /// Whether an interstitial shows after a level, decided once the attempt is final: Show only after a won level that
-        /// breaks no rule, otherwise Skip with the first rule it breaks, in <see cref="InterstitialSkipReason"/> order. Only
-        /// the one value of each input that allows an interstitial lets it through, so an enum value outside its set shows
-        /// none.
+        /// breaks no rule, otherwise Skip with the first rule it breaks, in <see cref="InterstitialSkipReason"/> order. So
+        /// none comes on the fail path: a fail is not a win, and a rescue continues the attempt, which is decided only when
+        /// it ends; a level won after a rescue counts as any won level. Only the one value of each input that allows an
+        /// interstitial lets it through, so an enum value outside its set shows none.
         /// </summary>
         public static InterstitialSlot After(LevelEndContext context)
         {
@@ -232,7 +236,11 @@ namespace PuzzleClient
         private static bool AllowsInterstitials(PlayMode mode) =>
             mode is PlayMode.Campaign or PlayMode.Casebook or PlayMode.WeeklyTwist or PlayMode.Siege;
 
-        /// <summary>How long ago the first days began: at the account's creation (T33) or, with no account, at the first launch (Q34).</summary>
+        /// <summary>
+        /// How long ago the first days began: at the account's creation (T33) or, with no account, at the first launch
+        /// (Q34). An account made after the first launch starts them again, as T33 counts from the account, so a new
+        /// player on a device that someone used before still gets their own first days.
+        /// </summary>
         private static Duration SinceFirstDaysBegan(InterstitialCapState caps) => caps.SinceAccountCreated.Or(caps.SinceFirstLaunch);
 
         /// <summary>Whether a moment that may never have come lies less than a span back.</summary>

@@ -42,6 +42,15 @@ namespace PuzzleCore.Tests.Meta
         }
 
         [Theory]
+        [InlineData(100, 34)]
+        [InlineData(1, 1)]
+        public void A_fraction_below_a_half_still_rounds_up(int gold, long cents)
+        {
+            // 100 × 199 ÷ 600 = 33.17 cents and 1 × 199 ÷ 600 = 0.33 cents: rounding to the nearest would understate both.
+            Assert.Equal(Shown(Usd, cents), RealMoney.For(new Gold(gold), BriefStorefront));
+        }
+
+        [Theory]
         [InlineData(600, 199)]
         [InlineData(1200, 398)]
         [InlineData(0, 0)]

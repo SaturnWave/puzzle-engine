@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The money vocabulary (P8): gold, real money, currency codes, store gold packs and the real-money label of a gold
-       price. It references nothing in the engine and holds no rules: the ad and offer rules that use it live in
-       PuzzleClient and PuzzleCore. Compiled into the Unity client: netstandard2.1, C# 9, no packages, integers only. -->
+       price. It references nothing in the engine and holds no rules: the ad rules that use it live in PuzzleClient.
+       Compiled into the Unity client: netstandard2.1, C# 9, no packages, integers only. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>9.0</LangVersion>

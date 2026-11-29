@@ -37,6 +37,22 @@ namespace PuzzleCore.Tests.Client
         }
 
         [Fact]
+        public void A_refunded_remove_ads_keeps_interstitials_off_while_the_rest_of_the_spend_reaches_its_price()
+        {
+            // Remove Ads bought, then a $4.99 gold pack; Remove Ads refunded: the $4.99 left still reaches the $3.99 price.
+            Assert.Equal(AdEntitlement.AdsRemoved, RemoveAds.EntitlementOf(State(RemoveAdsPurchase.Owned, netSpend: Price + 499)));
+
+            Assert.Equal(AdEntitlement.AdsRemovedBySpend, RemoveAds.EntitlementOf(State(RemoveAdsPurchase.NotOwned, netSpend: 499)));
+        }
+
+        [Fact]
+        public void A_purchase_value_outside_its_set_removes_interstitials()
+        {
+            // A C# enum is not closed at run time, so a client can pass a cast or a corrupt saved value: it must not show ads.
+            Assert.Equal(AdEntitlement.AdsRemoved, RemoveAds.EntitlementOf(State((RemoveAdsPurchase)99, netSpend: 0)));
+        }
+
+        [Fact]
         public void A_refund_that_takes_the_net_spend_below_the_price_brings_the_interstitials_back()
         {
             // A $4.99 gold pack reaches the price; refunded, it leaves a $1.99 pack, which does not.

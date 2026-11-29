@@ -29,7 +29,8 @@ namespace PuzzleClient
     /// <summary>
     /// What the Remove Ads entitlement is decided from: the store's receipt, and the player's net real-money spend (every
     /// purchase, less every refund) beside the price of Remove Ads, in one currency. The price is an input (Q43): it comes
-    /// from the store. Build it with named arguments, as both amounts are Money.
+    /// from the store. Counting a spend made in other currencies into the price's is the caller's work, part of K24's
+    /// purchase side (Q43; Covered Lot P14 and P15). Build it with named arguments, as both amounts are Money.
     /// </summary>
     public sealed record RemoveAdsState
     {
@@ -63,11 +64,15 @@ namespace PuzzleClient
         /// <summary>
         /// The player's entitlement. Owning Remove Ads removes interstitials; otherwise a net spend of at least its price
         /// removes them. A refund brings them back: a refunded Remove Ads is no longer owned, and a refunded purchase no
-        /// longer counts in the net spend.
+        /// longer counts in the net spend, so a refunded Remove Ads keeps interstitials off only while the rest of the
+        /// spend still reaches its price. Decide it when a purchase, a restore or a refund lands, and keep the result for
+        /// <see cref="Interstitials.After"/>: Remove Ads switches on by itself once the spend reaches its price (K24), so
+        /// a later change of the store's price does not take it back. Only the value that leaves interstitials on,
+        /// NotOwned, lets the spend decide, so a purchase value outside its set removes them.
         /// </summary>
         public static AdEntitlement EntitlementOf(RemoveAdsState state)
         {
-            if (state.Purchase == RemoveAdsPurchase.Owned)
+            if (state.Purchase != RemoveAdsPurchase.NotOwned)
             {
                 return AdEntitlement.AdsRemoved;
             }

@@ -24,6 +24,7 @@ namespace PuzzleCore.Tests.Client
             Assert.True(new Duration(239) < Duration.FromMinutes(4));
             Assert.False(new Duration(240) < Duration.FromMinutes(4));
             Assert.True(new Duration(241) > Duration.FromMinutes(4));
+            Assert.False(new Duration(240) > Duration.FromMinutes(4));
             Assert.Equal(new Duration(240), Duration.FromMinutes(4));
             Assert.Equal("240 s", Duration.FromMinutes(4).ToString());
         }

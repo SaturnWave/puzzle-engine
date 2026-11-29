@@ -29,7 +29,8 @@ namespace PuzzleMeta
         /// rate of the storefront's smallest pack (the fewest gold, ties broken by product id, ordinally), in that pack's
         /// currency, rounded up to a whole minor unit: ⌈price × pack price ÷ pack gold⌉. So 150 gold, with $1.99 for 600
         /// as the smallest pack, shows 50 cents. A storefront prices every pack in one currency and lists each product
-        /// once; any other is refused. The arithmetic is checked, so an amount beyond a long throws OverflowException.
+        /// once; any other is refused. The arithmetic is checked: when price × pack price, or that product plus the pack's
+        /// gold less one, is beyond a long, it throws OverflowException, even where the quotient would fit.
         /// </summary>
         public static RealMoneyLabel For(Gold price, IReadOnlyList<GoldPack> storefront)
         {

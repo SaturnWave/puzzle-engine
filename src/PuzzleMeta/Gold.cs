@@ -4,8 +4,8 @@ using System.Globalization;
 namespace PuzzleMeta
 {
     /// <summary>
-    /// An amount of gold, the games' one currency: a price, a gold pack's contents, a reward or a balance. Gold is a
-    /// whole number and never negative (shared-design.md §7).
+    /// An amount of gold, the games' one currency, such as a price, a gold pack's contents or a reward: a whole number,
+    /// never negative.
     /// </summary>
     public readonly struct Gold : IEquatable<Gold>
     {
