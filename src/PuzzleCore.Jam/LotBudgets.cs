@@ -15,8 +15,9 @@ namespace PuzzleCore.Jam
 
         /// <summary>
         /// The fail screen's near-miss solve. With the rewind-reach solve it answers within 250 ms on the mid-range reference
-        /// phone (Q45): at the bench's cost per node and a phone assumed 10 times slower than the PC, two solves that both run
-        /// out still answer in about 200 ms. An overrun is Unknown, which the fail offer never sells.
+        /// phone (Q45): on a phone assumed 10 times slower than the PC, at the bench's highest cost per node, two solves that
+        /// both run out still answer within that aim, while the bench's p99 is a few dozen nodes. An overrun is Unknown, which
+        /// the fail offer never sells.
         /// </summary>
         public static NodeBudget NearMiss { get; } = new(10_000);
 

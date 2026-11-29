@@ -4,7 +4,7 @@ This file is the one copy of the design that Covered Lot and Sealed Vials share:
 
 - **Changes:** small and additive, merged as soon as their checks pass (Q53). Some changes need the user's approval first; "Contracts" under "Coordination between the two sessions" lists them.
 - **Sketches:** a phase that changes a type sketched here updates the sketch in the same branch.
-- **Ids:** decision ids (Q1-Q84, TC1-TC27, U1-U10) are those in Appendix A of Covered Lot's plan, `CoveredLot/docs/development-plan.md`. Phase ids (P0-P19, W1, W2) are that plan's phases, unless a line names the Sealed Vials plan.
+- **Ids:** decision ids (Q1-Q84, TC1-TC27, U1-U14) are those in Appendix A of Covered Lot's plan, `CoveredLot/docs/development-plan.md`. Phase ids (P0-P19, W1, W2) are that plan's phases, unless a line names the Sealed Vials plan.
 - **Sessions:** a *game session* is a play session (§7). In names such as `ThisSession` and `session_start`, "session" means a game session. "The two sessions" are the Claude Code sessions that build the games: the Covered Lot session and the Sealed Vials session.
 - **Sources:** `GAME_DESIGN.md` (Rule of Rows), the report (`Puzzle-Type-Octalysis.md`) and the other source documents are in `CoveredLot/docs/sources` (Q12, Q38).
 
@@ -30,7 +30,7 @@ puzzle-engine/                         (engine repo, shared by both games)
   src/PuzzleMeta            netstandard2.1  Gold, GoldPack, Money, CurrencyCode, real-money labels (no rules)
   src/PuzzleClient          netstandard2.1  client rules: Interstitials.After (pure; integer inputs, no clock)
   src/PuzzleCore.Gen        net10.0         offline pack writer: JSON packs, presentation files,
-                                            build reports, grading reports (CSV)
+                                            build reports, grading reports (CSV), the bench
   src/PuzzleCore.Cli        net10.0         gen / rungs / validate / sim / bench / replay / demo (text renderer)
   src/Server.CloudCode      net (UGS)       thin adapter: request -> IReplayValidator -> response
   tests/PuzzleCore.Tests    net10.0, xUnit  golden, property and guard tests (tr-TR / sv-SE culture)
@@ -192,7 +192,7 @@ public static class FailAnalysis   // generic over <TState, TMove, TRejection>; 
                                     NodeBudget budgetPerEntry);
 }   // NearMissOf solves PeekSpare(). RewindReachOf solves PeekRewind(RewindLimit) once, because winning rewinds are
     // upward-closed. CauseOf binary-searches the line for its last winnable entry (see the notes). The caller passes
-    // the budget (no default until bench).
+    // the budget. Covered Lot's defaults are LotBudgets in PuzzleCore.Jam, set by P9's bench.
 public abstract record FailCause { private FailCause() { }         // logs and debug lines only, see the notes
     public sealed record Capacity(MoveCount LosingMoveBack) : FailCause;    // LosingMoveBack: 1 = the last move
     public sealed record Deduction(MoveCount LosingMoveBack) : FailCause;
@@ -301,7 +301,7 @@ public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOu
 
 **Notes on the abstractions**
 - **No-guess certificate, two-solver shortcut.** A level ships only if all three hold: `Uniqueness` returns `Unique`, its answer equals the true colours of the hidden cells, and every tag is needed (the clue check: Q6, Q21); the technique grader returns `Graded` rather than `NeedsGuess`, so the clues pin every hidden cell before the first move; and the planner, given full information, returns `Solved` (Jam: with the level's own N bays). This avoids building a partial-information certifier. The exact rung is a generator rule, not part of this certificate (TC10).
-- **Cap the board to keep the budgets small:** before the spare, start at ≤ 13 vials of capacity 4, and at ≤ 8×8 lots with ≤ 24 vehicles and ≤ 7 holding slots. Keep the hidden-cell count small. Measure solver, grader and uniqueness times with `bench` as each core is built, and set the default `NodeBudget`s from them (Covered Lot: P9, aiming at a fail screen that answers within 250 ms for 95% of fails on a mid-range Android phone, Q45). Until then, every caller passes its own budget.
+- **Cap the board to keep the budgets small:** before the spare, start at ≤ 13 vials of capacity 4, and at ≤ 8×8 lots with ≤ 24 vehicles and ≤ 7 holding slots. Keep the hidden-cell count small. Measure solver, grader and uniqueness times with `bench` as each core is built, and set the default `NodeBudget`s from them (Covered Lot: set in P9 as `LotBudgets`, aiming at a fail screen that answers within 250 ms for 95% of fails on a mid-range Android phone, Q45). Until then, every caller passes its own budget.
 - **One spare per attempt, in both games.** `FailOffer.Eligible` enforces it through `SpareThisAttempt`, and the validator through `Invalid(SecondSpare)`. The start caps (13 vials, 7 bays) mean the spare always fits. `TryWithOneSpare` returns `None` at the 14-vial / 8-slot packing limit, and a guard test checks it.
 - **Grade fields, defined once (game-neutral):**
 
@@ -331,7 +331,7 @@ public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOu
   - **Unknown:** a solve hit its budget.
   - **Position:** the result carries `losing_move_back` (1 = the last move), absent when the cause is `Unknown` (Q23, TC9).
 
-  It is logged for every fail and never shown to players or sold, because an exact "rewind to the last winnable position" sells the answer. The playtest's fail screen and Covered Lot's Unity debug overlay show it on a debug line (Q26, TC19); Sealed Vials' screens are its session's (Q47). The bench decides from measured cost whether the cause is worked out on the phone or offline from records (TC9; Covered Lot P9).
+  It is logged for every fail and never shown to players or sold, because an exact "rewind to the last winnable position" sells the answer. The playtest's fail screen and Covered Lot's Unity debug overlay show it on a debug line (Q26, TC19); Sealed Vials' screens are its session's (Q47). The bench decides from measured cost whether the cause is worked out on the phone or offline from records (TC9). Covered Lot's bench (P9) put it on the phone, after the fail screen has answered.
 - **Rewind, the fence and the `SeenSet`:** in both games `Rewind(n)` restores the exact earlier state, where n counts `Move` actions, from 1 to the attempt's `RewindLimit`. A rewind never goes back past the last move that revealed a hidden cell (`RewindFence.AtReveal`, a shared rule: Q3, Q19), so a paid rewind sells planning, never a second look. It never removes a spare already taken. `UseInsight` never moves the fence; a move that reveals a cell already shown by Insight does.
   - The `SeenSet` (hidden cells seen revealed, or shown by `UseInsight`, which changes nothing else) belongs to the attempt (Q22). It lives outside the rules state, and the rules never read it. Replaying the record rebuilds it. It grows within the attempt.
   - In both games, "hidden" means not in the attempt's `SeenSet` (Q20).
@@ -395,7 +395,7 @@ public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOu
 | Bot bands | One test plays the calibration pack with every profile (Q82). In order: the pack pin, the SHA-256 of one line per slot, the level's fingerprint or REJECTED and the reason (TC25); the invariants: every run ends, and Covered Lot's every run ends Won or SlotsFull, Expert wins every run, and no near miss is Unknown; an exact digest of every run; then the bands recorded at calibration with the user's approval (Covered Lot's nine: Won and the near-miss Yes share for Greedy, Planner1 and Planner3, the same two for Planner3 on covered levels, and Planner3's late-fail share). A moved pack pin stops everything until the user is asked. A moved digest with every band held is re-pinned 'bands unchanged', and a tripped band is re-recorded; both need the user's approval, and neither is ever settled by changing levels before the difficulty pass |
 | Money | `RealMoney.For(150 gold)` with $1.99 = 600 as the smallest pack gives 50 USD cents. JPY (0 minor units) rounds up to a whole yen. No gold pack gives `GoldNotSold` |
 | Interstitials | A table test covers every rule of `Interstitials.After` (§7): `Skip` after every level that is not won, after a `DailyProof` or `Competitive` result, during onboarding, with `AdsRemoved`, at each K8 cap, within the first 72 hours, within 7 days of a purchase and after the day's rewarded-ad limit; `Show` only after a won level that breaks none of them |
-| Guards | IL/determinism guards, layering guards, a consumer compile test with Block.Core and PuzzleCore together |
+| Guards | IL/determinism guards, layering guards, the PuzzleCore-family consumer compile test: the Unity-bound DLLs referenced together from a netstandard2.1, C# 9 project that names every type they export (P9) |
 
 ### 5. Shared analytics schema
 
@@ -597,11 +597,11 @@ What changed:
 | Engine scaffold: guards, ids and counts, `Pcg32` and seeds | The guards fail on a planted `float` and a planted `System.Random`; golden values pass; the tests pass under tr-TR and sv-SE | Met before the plans. Each new Unity-bound project repeats the planted-type check (Covered Lot P5, P6 and P8), and every phase runs the tests in both cultures |
 | Jam Stage 0 and the rules core | Stage 0 log and table written; the Jam golden rule tests, the apply/rewind property and the key-split test pass | Rules core and tests: met before the plans, with r=1 frozen (Q7). Stage 0's desk log: `CoveredLot/docs/stage0-originality.md`. The "Differs?" table: Covered Lot W1 |
 | Records, `PuzzleEvent` and replay | A hand-written record replays to `Valid(Won)`; golden replays pass | Met before the plans. The validator project: Covered Lot P6 |
-| Solver and `bench` | Solver ⇔ validator test passes; p50/p99 solve times recorded at 8×8 | "The solver and the validator agree": Covered Lot P6. Solve times at 8×8: P9 |
-| Jam plain generator and pack writer | `gen` makes 1,000 plain levels, all `Solved` under `validate`, with zero loader rejects; generation rate recorded | Pack writer: Covered Lot P7. The 1,000-level gate run and the generation rate: P9 |
+| Solver and `bench` | Solver ⇔ validator test passes; p50/p99 solve times recorded at 8×8 | "The solver and the validator agree": Covered Lot P6. Solve times at 8×8: met in Covered Lot's P9 (`bench`) |
+| Jam plain generator and pack writer | `gen` makes 1,000 plain levels, all `Solved` under `validate`, with zero loader rejects; generation rate recorded | Pack writer: Covered Lot P7. The 1,000-level gate run and the generation rate: met in Covered Lot's P9 |
 | Near miss, spare limit, rewind reach, fail offer, grades, playouts, fail cause | Offer-eligibility, near-miss-soundness and spare-limit tests pass | Met before the plans. `FailCause`: met in Covered Lot's P2. Grades: met in Covered Lot's P4 |
-| Testers and default budgets | Tester list; budgets set | Default budgets: Covered Lot P9. Testers: P12 (greybox) and P15 (closed test) |
-| Jam clue layer, bots, engineering gate and greybox pack | Covered levels `Unique` and `Graded`; engineering gate passes; first calibration table | Clue layer: met before the plans; each covered slot at its exact rung: met in Covered Lot's P3. First calibration table: P5. Engineering gate: P9. Greybox pack: P12 |
+| Testers and default budgets | Tester list; budgets set | Default budgets: met in Covered Lot's P9 (`LotBudgets`). Testers: P12 (greybox) and P15 (closed test) |
+| Jam clue layer, bots, engineering gate and greybox pack | Covered levels `Unique` and `Graded`; engineering gate passes; first calibration table | Clue layer: met before the plans; each covered slot at its exact rung: met in Covered Lot's P3. First calibration table: P5. Engineering gate: met in Covered Lot's P9. Greybox pack: P12 |
 | Sort Stage 0, plain core and generator | Sort golden rule, solver ⇔ validator and golden pack tests pass; 1,000 plain levels `Solved` | The Sealed Vials plan |
 | Covered Lot `Play` scene and greybox | The Covered Lot greybox | Covered Lot P12's gate; the test itself is P13 |
 | Sort clue layer, bots, `Play` scene and greybox | The Sealed Vials greybox | The Sealed Vials plan |
@@ -645,7 +645,7 @@ Covered Lot and Sealed Vials are built in parallel, each by its own Claude Code 
 | `PuzzleCore.Validation` (`IReplayValidator`), `InsightUnavailable`, the hidden-cell interface and `validate` | Covered Lot session | P6 (delivered) | The interface (`IInsightRules`) is optional, so Sort's rules keep compiling without it (TC6). Whether the Insight refusals bind Sealed Vials is decided in its grilling. The validator reads Covered Lot's records; Sort's join with its module |
 | The JSON pack container, `generatorVersion`, the pack writer in `PuzzleCore.Gen` and the golden pack pin | Covered Lot session | P7 (delivered) | `PackFile`, `PackJson`, `PackVersion` and `GeneratorVersion` are in `PuzzleCore.Packs`, and `LevelFingerprint.OfText` fingerprints a level text. Sort's packs use the container with game `Sort` (Q29), written by Sort's own writer. Jam's writer (`LotPackWriter`), build report and golden pins are Covered Lot's |
 | `PuzzleMeta` and the client-rules project `src/PuzzleClient` (`Interstitials.After`) | Covered Lot session | P8 (delivered) | `PuzzleMeta` holds `Gold`, `CurrencyCode`, `Money`, `ProductId`, `GoldPack` and `RealMoney.For`; `PuzzleClient` holds `Interstitials.After` and `RemoveAds.EntitlementOf`, as §7 sketches them. Both games use them as they are; prices are inputs (Q43) |
-| `bench`, the default `NodeBudget`s and the PuzzleCore-family consumer compile test | Covered Lot session | P9 | No default budgets: every caller passes its own. Sort measures its own budgets as its core is built |
+| `bench`, the default `NodeBudget`s and the PuzzleCore-family consumer compile test | Covered Lot session | P9 (delivered) | Covered Lot's defaults are `LotBudgets` in `PuzzleCore.Jam`; shared code still takes every budget from its caller. Sort measures its own budgets as its core is built. The consumer compile test loads every project in `ProjectRules.UnityBoundProjects`, so Sort's modules join it there |
 | Meta rules and economy numbers in §7 | Covered Lot session, agreed with the Sealed Vials session and approved by the user | P14 | §7's "To design" list; none of it is built |
 | The shared client package (`Shared.Client`) | Whichever session reaches its Unity work first; the other extends it additively | Covered Lot: P11 | It does not exist yet. It goes in the engine repo |
 | The Unity editor version | Whichever session reaches its Unity work first | Covered Lot: the simple Unity UI after P5 (delivered) | Unity 6000.3.29f1, recorded below |
