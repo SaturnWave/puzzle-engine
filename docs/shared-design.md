@@ -56,7 +56,7 @@ covered-lot/                           (Covered Lot's game repo, with its own Un
   Assets/SealedVials/  SealedVials.Client.asmdef    -> Shared.Client, PuzzleCore, PuzzleCore.Sort
 ```
 
-- **Layering:** `Sort` and `Jam` depend only on `PuzzleCore` and never on each other (nor would a later hybrid module). `Bot` references Core and Jam (P5); Sort is added when Sort's bots are built. `Validation` references Core and Jam (P6); Sort is added when the Sort module is built. `Gen` (net10.0, never shipped) references Core and Jam (P4) and Bot (P5, sim's driver), and the CLI references Gen, through which it also reaches Bot, and Validation (P6, `validate`). Only the root namespace `PuzzleCore.Bot` is shared: the bot contracts, their fixed names and the run loop. Each game's bots live in its own namespace (Covered Lot: `PuzzleCore.Bot.Jam`) and stay that game's own, and a guard keeps game types out of the shared namespace (Q75). `PuzzleMeta` depends on nothing in the engine, holds no rules and is never referenced by Core, Sort, Jam, Bot or Validation. `PuzzleClient` references PuzzleCore (P8). Nothing under `src/` (except the Cloud Code adapter) references UnityEngine or UGS. Enforce this with the `UnityBoundApiPolicy` and the architecture guard tests.
+- **Layering:** `Sort` and `Jam` depend only on `PuzzleCore` and never on each other (nor would a later hybrid module). `Bot` references Core and Jam (P5); Sort is added when Sort's bots are built. `Validation` references Core and Jam (P6); Sort is added when the Sort module is built. `Gen` (net10.0, never shipped) references Core and Jam (P4) and Bot (P5, sim's driver), and the CLI references Gen, through which it also reaches Bot, and Validation (P6, `validate`). Only the root namespace `PuzzleCore.Bot` is shared: the bot contracts, their fixed names and the run loop. Each game's bots live in its own namespace (Covered Lot: `PuzzleCore.Bot.Jam`) and stay that game's own, and a guard keeps game types out of the shared namespace (Q75). `PuzzleMeta` depends on nothing in the engine, holds no rules and is never referenced by Core, Sort, Jam, Bot or Validation. `PuzzleClient` references PuzzleCore and PuzzleMeta (P8). Nothing under `src/` (except the Cloud Code adapter) references UnityEngine or UGS. Enforce this with the `UnityBoundApiPolicy` and the architecture guard tests.
 - **Shared client package:** logic and plain building blocks only: the offer-screen logic, the analytics adapter, the game-session and day counters, input and the UI kit. Each game styles its own screens. The package has its own tests, which both Unity projects run. The first session to reach its Unity work creates it in the engine repo and names its folder; the other extends it additively (Covered Lot: P11).
 - **No extra runtime DLLs:** Core uses its own `ReadOnlyArray<T>` instead of `ImmutableArray<T>`, so `sync-engine.sh` does not have to stage System.Collections.Immutable for Unity.
 - **Portability:** the Cloud Code adapter is the only piece that depends on UGS. To move the server later, write a new adapter (for example an ASP.NET endpoint) around the same `IReplayValidator`.
@@ -439,21 +439,22 @@ Both games log the same events from the greybox onward, with `game` = `sort` or 
 
 ### 7. Money types, caps, game session and day
 
-Money types live in `PuzzleMeta`, which references nothing in the engine. `Interstitials.After` lives in the client-rules project, `src/PuzzleClient`, which references PuzzleCore (TC7, TC15). The game-session and day counters live in the shared client package (`Shared.Client`), never in `PuzzleCore`. The engine sees only the counts. Covered Lot's P8 builds PuzzleMeta and PuzzleClient: every amount is an integer, and prices are inputs (Q43).
+Money types live in `PuzzleMeta`, which references nothing in the engine. `Interstitials.After` lives in the client-rules project, `src/PuzzleClient`, which references PuzzleCore and PuzzleMeta (TC7, TC15). The game-session and day counters live in the shared client package (`Shared.Client`), never in `PuzzleCore`. The engine sees only the counts. Covered Lot's P8 built PuzzleMeta and PuzzleClient as the sketches below show: every amount is an integer, and prices are inputs (Q43).
 
 ```csharp
-public readonly struct Gold         : IEquatable<Gold>         { public int Value { get; } }
-public readonly struct CurrencyCode : IEquatable<CurrencyCode> { public string Iso4217 { get; } }  // "USD", "TRY", "JPY"
-public readonly struct ProductId    : IEquatable<ProductId>    { public string Value { get; } }    // store product id
+public readonly struct Gold         : IEquatable<Gold>         { public int Value { get; } }       // never negative
+public readonly struct CurrencyCode : IEquatable<CurrencyCode> { public string Iso4217 { get; } }  // "USD", "TRY", "JPY": three capital letters A-Z
+public readonly struct ProductId    : IEquatable<ProductId>    { public string Value { get; } }    // store product id: printable ASCII, no spaces
 public readonly struct Money        : IEquatable<Money>
-{   // from the store product's localised price; minor units follow the currency (JPY has 0)
+{   // from the store product's localised price; minor units follow the currency (JPY has 0); never negative, always in a named currency
     public CurrencyCode Currency { get; } public long MinorUnits { get; }
 }
-public sealed record GoldPack(ProductId Product, Gold Contents, Money Price);
+public sealed record GoldPack(ProductId Product, Gold Contents, Money Price);  // refuses no product, no gold or no price (P8)
 public static class RealMoney { public static RealMoneyLabel For(Gold price, IReadOnlyList<GoldPack> storefront); }
-// RealMoneyLabel = Shown(Money equivalent) | GoldNotSold (no gold pack in this storefront). Equivalent =
+// RealMoneyLabel = Shown(Money Equivalent) | GoldNotSold (no gold pack in this storefront). Equivalent =
 // ceil(price.Value × pack.Price.MinorUnits / pack.Contents.Value) for the smallest pack (fewest Contents, ties by
-// ProductId ordinal), per currency, in long maths as (a × b + c − 1) / c.
+// ProductId ordinal), per currency, in long maths as (a × b + c − 1) / c. The maths is checked: an overflow throws.
+// A storefront prices every pack in one currency and lists each product once; any other is refused (P8).
 // Test: 150 gold with $1.99 = 600 gold → 50 USD cents. Formatting for display happens in the client.
 ```
 
@@ -500,17 +501,34 @@ public static class RealMoney { public static RealMoneyLabel For(Gold price, IRe
 - **Types:** `Interstitials.After` decides the ad slot; the engine never does.
 
 ```csharp
-// src/PuzzleClient (P8; not in code yet): pure, with integer inputs, and it never reads a clock (TC7, TC15).
-public enum AdEntitlement : byte { Standard, AdsRemoved }   // AdsRemoved: bought or restored from the store receipt, or
-                                                             // unlocked by total spend (K24); a refund takes it back
-public readonly struct InterstitialCapState { /* the counts K8, K24 and T33 need, as integers: time since the first
-    launch, since the last interstitial, since the last purchase and since the last rewarded ad; won levels since the
-    last interstitial; interstitials and rewarded ads this UTC day. P8 names the fields. */ }
-public sealed record LevelEndContext(PlayMode Mode, Outcome Outcome, LevelIndex Level,
-                                     AdEntitlement Entitlement, InterstitialCapState Caps);  // plus the onboarding input (P8)
-public enum InterstitialSkipReason : byte { AdsRemoved, NotAWin, CompetitiveMode, Onboarding, CapReached }
-// Each rule gets its own skip reason, so P8 adds reasons (TC15). CompetitiveMode replaces DailyMode and covers DailyProof
-// and Competitive results (Q35). The enum is not built yet, so this is not a contract change.
+// src/PuzzleClient (P8): pure, with integer inputs, and it never reads a clock (TC7, TC15).
+public enum RemoveAdsPurchase { NotOwned, Owned }            // from the store receipt: bought or restored; a refund: NotOwned
+public enum AdEntitlement { Standard, AdsRemoved, AdsRemovedBySpend }  // AdsRemoved: Remove Ads owned (K8); AdsRemovedBySpend:
+                                                             // the net spend reached its price (K24). A refund takes either back
+public sealed record RemoveAdsState(RemoveAdsPurchase Purchase, Money NetSpend, Money Price);  // one currency; the net spend
+                                                             // is every purchase less every refund; the price is an input (Q43)
+public static class RemoveAds { public static AdEntitlement EntitlementOf(RemoveAdsState state); }
+// Decided when a purchase, a restore or a refund lands, and kept: Remove Ads switches on by itself (K24), so a later price
+// change does not take it back. A refunded Remove Ads keeps interstitials off only while the rest of the spend reaches the
+// price. Counting a spend in other currencies into the price's is K24's purchase side (Q43; Covered Lot P14 and P15).
+public readonly struct Duration { public long Seconds { get; } }  // whole seconds, never negative; the client clamps a clock that went back
+public enum OnboardingStage { InProgress, Completed }        // the difficulty pass sets onboarding's range (TC7, P10); the client says which side
+public sealed record SinceLastInterstitial(Duration Elapsed, WonLevelCount WonLevels);  // won levels since, the one just ended included
+public sealed record InterstitialCapState(                   // build it with named arguments: the four times share one unit
+    Option<Duration> SinceAccountCreated, Duration SinceFirstLaunch,  // None: no account, so the 72 hours count from the first launch (Q34)
+    Option<SinceLastInterstitial> LastInterstitial,           // None before the first interstitial
+    Option<Duration> SinceLastPurchase, Option<Duration> SinceLastRewardedAd,  // None before the first
+    InterstitialCount InterstitialsThisUtcDay, AdCount RewardedAdsThisUtcDay);
+public sealed record LevelEndContext(PlayMode Mode, Outcome Outcome, OnboardingStage Onboarding,
+                                     AdEntitlement Entitlement, InterstitialCapState Caps);
+public enum InterstitialSkipReason
+{
+    AdsRemoved, AdsRemovedBySpend, NotAWin, CompetitiveMode, Onboarding, FirstThreeDays, RecentPurchase, RecentRewardedAd,
+    RewardedAdDayLimit, InterstitialDayLimit, TooSoonAfterLastInterstitial, TooFewWinsSinceLastInterstitial,
+}
+// One reason per rule, in the order After checks them, so a level that breaks several gets the first (TC15). CompetitiveMode
+// replaced the first sketch's DailyMode and covers DailyProof and Competitive results (Q35); its CapReached became the seven
+// reasons after Onboarding. The onboarding input took the place of the first sketch's level index, which no rule read.
 public abstract record InterstitialSlot
 {
     private InterstitialSlot() { }
@@ -518,6 +536,11 @@ public abstract record InterstitialSlot
     public sealed record Skip(InterstitialSkipReason Reason) : InterstitialSlot;
 }
 public static class Interstitials { public static InterstitialSlot After(LevelEndContext context); }  // pure
+// The limits: 72 hours from the account's creation (an account made later starts them again, as T33 counts from it) or,
+// with no account, from the first launch; 7 days after a purchase (K8's 5 minutes inside them); 5 minutes after a rewarded
+// ad; 3 rewarded ads (Q33) and 6 interstitials per UTC day; 4 minutes and 3 won levels between two interstitials. Only
+// Campaign, Casebook, WeeklyTwist and Siege results may show one, so an enum value outside its set shows none. A rescue
+// continues the attempt, which is decided only when it ends, so a level won after a rescue counts as any won level.
 ```
 
 **Decided by the user on 2026-11-07, second round (both games):**
@@ -621,7 +644,7 @@ Covered Lot and Sealed Vials are built in parallel, each by its own Claude Code 
 | `PuzzleCore.Bot`, `BotRunner` and `sim` | Covered Lot session | P5 (delivered) | The root namespace holds `BotProfile`, `BotSearch` (`Limited`, `FullSolver`, `Habit`), `IBotPolicy`, `BotRunner`, `BotRun`, `BotStep`, `BotStreams` and `BotNames`, and `RunGuard` is in `PuzzleCore.Play`. Sort's profiles and bots are the Sealed Vials session's: they go in their own namespace, with their profile names appended to `BotProfileId`. `sim` and its reports are Covered Lot's (`PuzzleCore.Gen`) |
 | `PuzzleCore.Validation` (`IReplayValidator`), `InsightUnavailable`, the hidden-cell interface and `validate` | Covered Lot session | P6 (delivered) | The interface (`IInsightRules`) is optional, so Sort's rules keep compiling without it (TC6). Whether the Insight refusals bind Sealed Vials is decided in its grilling. The validator reads Covered Lot's records; Sort's join with its module |
 | The JSON pack container, `generatorVersion`, the pack writer in `PuzzleCore.Gen` and the golden pack pin | Covered Lot session | P7 (delivered) | `PackFile`, `PackJson`, `PackVersion` and `GeneratorVersion` are in `PuzzleCore.Packs`, and `LevelFingerprint.OfText` fingerprints a level text. Sort's packs use the container with game `Sort` (Q29), written by Sort's own writer. Jam's writer (`LotPackWriter`), build report and golden pins are Covered Lot's |
-| `PuzzleMeta` and the client-rules project `src/PuzzleClient` (`Interstitials.After`) | Covered Lot session | P8 | The §7 sketches are the target; prices are inputs (Q43) |
+| `PuzzleMeta` and the client-rules project `src/PuzzleClient` (`Interstitials.After`) | Covered Lot session | P8 (delivered) | `PuzzleMeta` holds `Gold`, `CurrencyCode`, `Money`, `ProductId`, `GoldPack` and `RealMoney.For`; `PuzzleClient` holds `Interstitials.After` and `RemoveAds.EntitlementOf`, as §7 sketches them. Both games use them as they are; prices are inputs (Q43) |
 | `bench`, the default `NodeBudget`s and the PuzzleCore-family consumer compile test | Covered Lot session | P9 | No default budgets: every caller passes its own. Sort measures its own budgets as its core is built |
 | Meta rules and economy numbers in §7 | Covered Lot session, agreed with the Sealed Vials session and approved by the user | P14 | §7's "To design" list; none of it is built |
 | The shared client package (`Shared.Client`) | Whichever session reaches its Unity work first; the other extends it additively | Covered Lot: P11 | It does not exist yet. It goes in the engine repo |
