@@ -88,6 +88,19 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
+        public void Bench_builds_its_gate_run_from_the_plan_with_its_bot_gates()
+        {
+            // Greedy wins this plan's 5x5 levels in most of its runs, so a cap of 0 refuses every try: no level is built,
+            // where the golden plan's first three slots build three.
+            string plan = PlanFile(ThreeSlots.Replace("{\"board\":\"five\"}", "{\"board\":\"five\",\"gates\":{\"greedyAtMost\":0}}", StringComparison.Ordinal));
+
+            CliResult bench = CliProcess.Run("bench", "0", "3", "--plan", plan);
+
+            Assert.Equal(1, bench.ExitCode);
+            Assert.Contains("\ngate campaign-jam: built 0 of 3 slots (0 covered), ", bench.Output, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void A_plan_file_that_cannot_be_read_says_so()
         {
             string missing = Path.Combine(_folder, "missing.plan.json");
