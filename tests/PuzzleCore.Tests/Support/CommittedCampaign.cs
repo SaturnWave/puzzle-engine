@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using PuzzleCore.Jam;
@@ -6,32 +8,66 @@ using PuzzleCore.Packs;
 
 namespace PuzzleCore.Tests.Support
 {
+    /// <summary>One line of a build report after its header: the id the slot would have had, its slot, the reason and the tries' failures.</summary>
+    internal sealed record ReportedReject(string LevelId, int Slot, string Reason, IReadOnlyList<string> GeneratorTries);
+
     /// <summary>
-    /// The campaign pack the repository holds, packs/jam/campaign-jam.pack.json, which the CLI embeds for validate and the
-    /// playtest loads: since P10 it is built from the campaign's plan (<see cref="Plans.Campaign"/>), with its bot gates.
+    /// The campaign pack the repository holds in packs/jam, which the CLI embeds for validate and the playtest loads, with
+    /// the presentation file and the build report beside it: since P10 built from the campaign's plan
+    /// (<see cref="Plans.Campaign"/>), with its bot gates. Each file is read once; one that does not read is a broken
+    /// repository, so that throws.
     /// </summary>
     internal static class CommittedCampaign
     {
-        public const string Folder = "packs/jam/";
+        private const string Folder = "packs/jam/";
 
-        private static readonly Lazy<PackFile> PackFile = new(() =>
+        private static readonly Lazy<PackFile> CampaignContainer = new(() =>
             PackJson.Read(Text("campaign-jam.pack.json")) is PackReadResult.Read read
                 ? read.File
                 : throw new InvalidOperationException("The committed campaign pack does not read."));
 
-        private static readonly Lazy<LotPack> Loaded = new(() =>
-            LotPackLoader.Load(PackFile.Value) is LotPackLoadResult.Loaded loaded
+        private static readonly Lazy<LotPack> CampaignPack = new(() =>
+            LotPackLoader.Load(CampaignContainer.Value) is LotPackLoadResult.Loaded loaded
                 ? loaded.Pack
                 : throw new InvalidOperationException("The committed campaign pack does not load."));
 
-        public static PackFile File => PackFile.Value;
+        private static readonly Lazy<PresentationFile> CampaignPresentation = new(() =>
+            PresentationJson.Read(Text("campaign-jam.presentation.json")) is PresentationReadResult.Read read
+                ? read.File
+                : throw new InvalidOperationException("The committed campaign presentation file does not read."));
 
-        public static LotPack Pack => Loaded.Value;
+        private static readonly Lazy<string[]> ReportLines = new(() => Text("campaign-jam.build.csv").Split('\n', StringSplitOptions.RemoveEmptyEntries));
+
+        /// <summary>The pack file as read, before its levels are loaded.</summary>
+        public static PackFile Container => CampaignContainer.Value;
+
+        /// <summary>The pack with every level loaded, in slot order.</summary>
+        public static LotPack Pack => CampaignPack.Value;
+
+        /// <summary>The grades of the pack's levels, in the pack's order.</summary>
+        public static PresentationFile Presentation => CampaignPresentation.Value;
+
+        /// <summary>The build report's first line.</summary>
+        public static string ReportHeader => ReportLines.Value[0];
+
+        /// <summary>The slots the build report lists after its header, in its order.</summary>
+        public static IReadOnlyList<ReportedReject> Rejects => ReportLines.Value.Skip(1).Select(RejectOf).ToArray();
 
         /// <summary>The pack's level of the slot; the slot must be one the pack holds.</summary>
         public static LotLevel Level(int slot) => Pack.Levels.Single(level => level.Slot.Value == slot).Lot;
 
-        /// <summary>The text of a file beside the pack in packs/jam.</summary>
-        public static string Text(string file) => System.IO.File.ReadAllText(RepositoryLayout.FullPath(Folder + file));
+        private static ReportedReject RejectOf(string line)
+        {
+            string[] fields = line.Split(',');
+            if (fields.Length != 4)
+            {
+                throw new InvalidOperationException("A build report line has four fields: " + line);
+            }
+
+            string[] tries = fields[3].Length == 0 ? Array.Empty<string>() : fields[3].Split(';');
+            return new ReportedReject(fields[0], int.Parse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture), fields[2], tries);
+        }
+
+        private static string Text(string file) => File.ReadAllText(RepositoryLayout.FullPath(Folder + file));
     }
 }

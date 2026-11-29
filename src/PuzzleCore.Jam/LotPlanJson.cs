@@ -261,9 +261,10 @@ namespace PuzzleCore.Jam
 
             fields.RejectUnknownFields();
 
-            // An entry naming a board with a wrong value gives no plan and no problem here: the board's are reported.
+            // An entry naming a board with a wrong value gives no plan and no problem here: the board's are reported. So
+            // the segment is built only from every entry, never from a part of its cycle or from none of it.
             bool readEveryEntry = entries is not null && cycle.Count == entries.Items.Count;
-            if (problems.Count > before || !readEveryEntry || cycle.Count == 0)
+            if (problems.Count > before || !readEveryEntry)
             {
                 return Option.None<LotSegment>();
             }

@@ -73,10 +73,6 @@ namespace PuzzleCore.Jam
         public static BuildResult Build(PackId pack, LevelIndex index, LotContentPlan plan) =>
             Build(pack, index, plan, NoveltyWindow.Empty, NoGateBots.Instance);
 
-        /// <summary>The slot of the plan, novel against the levels in <paramref name="recent"/> (TC8), for a slot without bot gates.</summary>
-        public static BuildResult Build(PackId pack, LevelIndex index, LotContentPlan plan, NoveltyWindow recent) =>
-            Build(pack, index, plan, recent, NoGateBots.Instance);
-
         /// <summary>
         /// The slot of the content plan, novel against the levels in <paramref name="recent"/> (TC8), with its bot gates
         /// played by <paramref name="bots"/>. A slot past the plan's end has no plan: ArgumentOutOfRangeException.

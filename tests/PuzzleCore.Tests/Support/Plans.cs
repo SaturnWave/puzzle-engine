@@ -23,6 +23,11 @@ namespace PuzzleCore.Tests.Support
         /// <summary>The campaign's provisional plan (P10), which the committed campaign pack is built from.</summary>
         public static LotContentPlan Campaign => CampaignPlan.Value;
 
+        /// <summary>The campaign plan's slot count; a campaign that runs on without end is a broken repository, so that throws.</summary>
+        public static int CampaignLength => Campaign.Length.TryGet(out int length)
+            ? length
+            : throw new InvalidOperationException(CampaignPath + " runs on without end.");
+
         /// <summary>The plan in the repository file; a file that does not read is a broken repository, so that throws.</summary>
         public static LotContentPlan Read(string relativePath) =>
             LotPlanJson.Read(File.ReadAllText(RepositoryLayout.FullPath(relativePath))) is LotPlanReadResult.Read read

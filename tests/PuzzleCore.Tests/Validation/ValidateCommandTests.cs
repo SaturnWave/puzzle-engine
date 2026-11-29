@@ -195,7 +195,7 @@ namespace PuzzleCore.Tests.Validation
         {
             // The slot after the campaign's last is in no pack (a golden-plan level is built for it), and golden-gen is no embedded pack.
             PackId goldenGen = PackId.Parse("golden-gen").Or(default);
-            string past = Saved("past", RecordOfBuiltSlot(CampaignJam, Plans.Campaign.Length.Or(0)));
+            string past = Saved("past", RecordOfBuiltSlot(CampaignJam, Plans.CampaignLength));
             string otherPack = Saved("other-pack", RecordOfBuiltSlot(goldenGen, 0));
 
             CliResult result = CliProcess.Run("validate", past, otherPack);

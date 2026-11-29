@@ -185,6 +185,30 @@ namespace PuzzleCore.Tests.Jam
         }
 
         [Fact]
+        public void A_cycle_whose_one_entry_names_a_board_with_a_wrong_value_is_one_problem_and_no_throw()
+        {
+            string text = "{\"format\":\"pc-lot-plan\",\"formatVersion\":1,\"generatorVersion\":2,\"triesPerSlot\":20,"
+                + "\"boards\":[{\"name\":\"b\",\"width\":9,\"height\":5,\"colours\":2,\"sets\":2,\"bays\":4,\"minSlack\":0,\"maxSlack\":0,\"vanShare\":0,\"pillars\":0,\"minBlocked\":0}],"
+                + "\"segments\":[{\"cycle\":[{\"board\":\"b\"}]}]}";
+
+            var invalid = Assert.IsType<LotPlanReadResult.Invalid>(LotPlanJson.Read(text));
+
+            Assert.Equal(new[] { "$.boards[0].width" }, invalid.Problems.Select(problem => problem.Path));
+        }
+
+        [Fact]
+        public void A_board_with_a_bad_name_is_left_out_so_the_entries_naming_it_find_none()
+        {
+            string text = Valid.Replace("\"name\":\"small\"", "\"name\":\"Small\"", StringComparison.Ordinal);
+
+            var invalid = Assert.IsType<LotPlanReadResult.Invalid>(LotPlanJson.Read(text));
+
+            Assert.Equal(
+                new[] { "$.boards[0].name", "$.segments[0].cycle[0].board", "$.segments[1].cycle[0].board" },
+                invalid.Problems.Select(problem => problem.Path));
+        }
+
+        [Fact]
         public void A_plan_without_segments_says_so_before_its_unused_boards()
         {
             string text = string.Concat(Valid.AsSpan(0, Valid.IndexOf("\"segments\"", StringComparison.Ordinal)), "\"segments\":[]}");

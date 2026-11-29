@@ -21,8 +21,9 @@ namespace PuzzleCore.Tests.Bot
     }
 
     /// <summary>
-    /// The pack the bots are measured on (TC12): campaign-jam, slots 0-99, which builds 98 levels (62 and 92 are rejected),
-    /// 16 of them covered. Built once for all the bot tests.
+    /// The pack the bots are measured on (TC12): P3's calibration pack, campaign-jam's slots 0-99 under the golden plan (not
+    /// the shipped campaign's plan, P10), which builds 98 levels (62 and 92 are rejected), 16 of them covered. Built once for
+    /// all the bot tests.
     /// </summary>
     internal static class CampaignLevels
     {
