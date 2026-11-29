@@ -116,11 +116,12 @@ namespace PuzzleCore.Tests.Jam
         [Fact]
         public void A_slot_whose_every_passing_try_is_recent_is_rejected()
         {
-            // Every level the slot's tries can build goes into the window, until none is left.
+            // Every level the slot's tries can build goes into the window, until none is left: at most one round per try, so
+            // a gate that refused nothing would end the loop here and fail below.
             NoveltyWindow window = NoveltyWindow.Empty;
             int passing = 0;
             GenerateResult result = Generate(0, window);
-            while (result is GenerateResult.Generated generated)
+            while (result is GenerateResult.Generated generated && passing < LotGenerator.TriesPerSlot)
             {
                 window = window.With(ShapeOf(generated.Lot.Level));
                 passing++;
