@@ -19,6 +19,9 @@ namespace PuzzleCore.Jam
         public sealed record BudgetExceeded(NodeCount NodesUsed) : PeakParResult;
     }
 
+    /// <summary>PeakPar's answer with the nodes of the search at each bay count it tried, from 3 up.</summary>
+    public sealed record MeasuredPeakPar(PeakParResult Result, ReadOnlyArray<NodeCount> Solves);
+
     /// <summary>
     /// Feasibility search for Covered Lot (full information). The rules depend only on which
     /// vehicles have left (the bays hold, per colour, the exited count mod 3), so the search runs
@@ -62,23 +65,30 @@ namespace PuzzleCore.Jam
         /// The smallest bay count that wins, searching 3 up to <paramref name="maxBays"/>. Since every
         /// order with peak k wins with k bays, this is also the lowest peak over all winning orders.
         /// </summary>
-        public static PeakParResult PeakPar(LotLevel level, CapacityCount maxBays, NodeBudget budget)
+        public static PeakParResult PeakPar(LotLevel level, CapacityCount maxBays, NodeBudget budget) =>
+            PeakParMeasured(level, maxBays, budget).Result;
+
+        /// <summary><see cref="PeakPar"/>, with the nodes of the search at each bay count it tried, in order: what the bench measures.</summary>
+        public static MeasuredPeakPar PeakParMeasured(LotLevel level, CapacityCount maxBays, NodeBudget budget)
         {
             // Each bay count gets the whole budget; BudgetExceeded reports the nodes of the search that ran out.
+            var solves = new List<NodeCount>();
             for (int bays = SetSize; bays <= maxBays.Value; bays++)
             {
-                switch (new Search(level, bays, budget).Run(0U).Result)
+                Measured<SolveResult<Exit>> tried = new Search(level, bays, budget).Run(0U);
+                solves.Add(tried.Nodes);
+                switch (tried.Result)
                 {
                     case SolveResult<Exit>.Solved solved:
-                        return new PeakParResult.Found(new CapacityCount(bays), solved.Path);
+                        return new MeasuredPeakPar(new PeakParResult.Found(new CapacityCount(bays), solved.Path), ReadOnlyArray.CopyOf(solves));
                     case SolveResult<Exit>.BudgetExceeded exceeded:
-                        return new PeakParResult.BudgetExceeded(exceeded.NodesUsed);
+                        return new MeasuredPeakPar(new PeakParResult.BudgetExceeded(exceeded.NodesUsed), ReadOnlyArray.CopyOf(solves));
                     case SolveResult<Exit>.Unsolvable:
                         break;
                 }
             }
 
-            return new PeakParResult.Unsolvable();
+            return new MeasuredPeakPar(new PeakParResult.Unsolvable(), ReadOnlyArray.CopyOf(solves));
         }
 
         /// <summary>The highest bay use along an order (counted when each vehicle parks, before its set leaves).</summary>

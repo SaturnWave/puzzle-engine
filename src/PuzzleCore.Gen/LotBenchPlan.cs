@@ -1,10 +1,14 @@
 using System;
+using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Search;
 
 namespace PuzzleCore.Gen
 {
+    /// <summary>One combination the bench plan takes: the bays, the colours and, on a covered slot, the rung.</summary>
+    public sealed record BenchShape(int Bays, int Colours, Option<DeductionRung> Rung);
+
     /// <summary>
     /// The bench pack's content plan (P9, TC16): every level at the content caps the default budgets are set for, an 8×8
     /// lot with 24 vehicles, and every other level covered with 5 covers. Over each 36 slots the bays (5 to 7), the
@@ -37,6 +41,18 @@ namespace PuzzleCore.Gen
         /// <summary>Odd slots are covered.</summary>
         public static Option<CoverPlan> CoversFor(LevelIndex slot) =>
             slot.Value % 2 == 0 ? Option.None<CoverPlan>() : Option.Some(new CoverPlan(Covers, RungOf(slot)));
+
+        /// <summary>Every shape the plan takes, from one cycle of 36 slots, in slot order.</summary>
+        public static ReadOnlyArray<BenchShape> Shapes { get; } =
+            ReadOnlyArray.CopyOf(Enumerable.Range(0, 36).Select(index => ShapeOf(new LevelIndex(index))).Distinct());
+
+        /// <summary>The bays, the colours and, on a covered slot, the rung the plan gives the slot.</summary>
+        public static BenchShape ShapeOf(LevelIndex slot)
+        {
+            LotPlan plan = For(slot);
+            Option<DeductionRung> rung = CoversFor(slot).TryGet(out CoverPlan? covers) ? Option.Some(covers.Rung) : Option.None<DeductionRung>();
+            return new BenchShape(plan.Bays, plan.Colours, rung);
+        }
 
         private static DeductionRung RungOf(LevelIndex slot) => ((slot.Value / 6) % 3) switch
         {

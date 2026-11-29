@@ -57,22 +57,27 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
-        public void A_short_bench_prints_every_check_and_the_gate_and_writes_its_files()
+        public void A_short_bench_prints_every_check_and_the_gate_and_is_too_small_to_judge_the_gate()
         {
             CliResult result = CliProcess.Run("bench", "4", "25", _folder);
             string[] lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(1, result.ExitCode);
             Assert.StartsWith("bench bench-jam: 4 slots, built ", lines[0], StringComparison.Ordinal);
-            Assert.StartsWith("fail positions: ", lines[1], StringComparison.Ordinal);
-            Assert.StartsWith("check          samples", lines[2], StringComparison.Ordinal);
-            Assert.Equal(LotBench.Checks.Select(LotBench.NameOf), lines.Skip(3).Take(6).Select(line => line.Split(' ')[0]));
-            Assert.StartsWith("fail screen (near miss and rewind reach) on a phone 10 times slower: p95 ", lines[9], StringComparison.Ordinal);
-            Assert.StartsWith("with the fail cause too: p95 ", lines[10], StringComparison.Ordinal);
-            Assert.StartsWith("gate campaign-jam: 25 slots, built 25 (1 covered), ", lines[11], StringComparison.Ordinal);
-            Assert.Equal("loader rejects 0, Multiple 0, other uniqueness answers 0, par paths that do not win 0, PeakPar mismatches 0", lines[12]);
-            Assert.Equal("engineering gate: passed", lines[13]);
-            Assert.Equal(14, lines.Length);
+            Assert.EndsWith(" build)", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("builder at the caps: ", lines[1], StringComparison.Ordinal);
+            Assert.StartsWith("fail positions: ", lines[2], StringComparison.Ordinal);
+            Assert.StartsWith("check          samples", lines[3], StringComparison.Ordinal);
+            Assert.Equal(LotBench.Checks.Select(LotBench.NameOf), lines.Skip(4).Take(6).Select(line => line.Split(' ')[0]));
+            Assert.StartsWith("fail screen on a phone 10 times slower: p95 ", lines[10], StringComparison.Ordinal);
+            Assert.StartsWith("rewind fallback: needed at 0 of ", lines[11], StringComparison.Ordinal);
+            Assert.StartsWith("gate campaign-jam: 25 slots, built 25 (1 covered), ", lines[12], StringComparison.Ordinal);
+            Assert.StartsWith(
+                "loader rejects 0, Multiple 0, other uniqueness answers 0, wrong answers 0, par paths that do not win 0, PeakPar mismatches 0; builder: ",
+                lines[13], StringComparison.Ordinal);
+            Assert.StartsWith("engineering gate: not judged: ", lines[14], StringComparison.Ordinal);
+            Assert.Contains("the gate run has 25 slots, under 1000", lines[14], StringComparison.Ordinal);
+            Assert.Equal(15, lines.Length);
 
             string[] rows = File.ReadAllText(Path.Combine(_folder, LotBenchFiles.SamplesFileName), Encoding.UTF8).Split('\n', StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal(LotBenchFiles.SamplesHeader, rows[0]);

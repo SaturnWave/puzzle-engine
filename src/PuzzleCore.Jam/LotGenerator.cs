@@ -21,6 +21,9 @@ namespace PuzzleCore.Jam
     public sealed record GeneratedLot(LotLevel Level, CapacityCount PeakPar, ReadOnlyArray<Exit> ParPath, int Tries)
     {
         public int Slack => Level.Bays.Value - PeakPar.Value;
+
+        /// <summary>Why each try before the one that built the level failed, in try order: Tries - 1 reasons.</summary>
+        public ReadOnlyArray<TryFailure> FailedTries { get; init; }
     }
 
     /// <summary>
@@ -87,7 +90,8 @@ namespace PuzzleCore.Jam
                 switch (TryOnce(plan, palette, layout, recent))
                 {
                     case TryOutcome.Built built:
-                        return new GenerateResult.Generated(new GeneratedLot(built.Level, built.Par.Peak, built.Par.Path, attempt + 1));
+                        return new GenerateResult.Generated(
+                            new GeneratedLot(built.Level, built.Par.Peak, built.Par.Path, attempt + 1) { FailedTries = ReadOnlyArray.CopyOf(failures) });
                     case TryOutcome.Failed failed:
                         failures.Add(failed.Reason);
                         break;

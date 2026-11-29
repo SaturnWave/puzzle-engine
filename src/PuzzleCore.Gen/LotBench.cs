@@ -26,29 +26,98 @@ namespace PuzzleCore.Gen
         FailCause,
     }
 
+    /// <summary>The answer a measured check gave, over every check's own answers. Closed set.</summary>
+    public enum BenchAnswer
+    {
+        Found,
+        Unsolvable,
+        BudgetExceeded,
+        Graded,
+        NeedsGuess,
+        Unique,
+        Multiple,
+        Contradiction,
+        Yes,
+        No,
+        SpareUnavailable,
+        Unknown,
+        Winnable,
+        NotWinnable,
+        Capacity,
+        Deduction,
+    }
+
     /// <summary>A built level of the bench pack.</summary>
     public sealed record BenchLevel(LevelIndex Slot, LevelId Id, BuiltLevel Built);
 
     /// <summary>A slot of the bench pack the builder rejected, with its reason.</summary>
     public sealed record BenchReject(LevelIndex Slot, BuildFailure Reason);
 
-    /// <summary>The bench pack as built: its levels and its rejected slots, each in slot order.</summary>
-    public sealed record BenchBuild(int Slots, ReadOnlyArray<BenchLevel> Levels, ReadOnlyArray<BenchReject> Rejected);
+    /// <summary>
+    /// What a pack's budgets cost its builder: the generator's PeakPar solves (one per try that reached it) and those that ran
+    /// out, the coverer's grade and uniqueness checks and those that ran out, and the generator's own faults (a try its
+    /// loader refused, or a witness that did not win), which the generator's construction rules out.
+    /// </summary>
+    public sealed record BuildBudgets(int PeakParSolves, int PeakParOverruns, ClueChecks Clues, int GeneratorFaults)
+    {
+        /// <summary>Counts the failed plain tries and the clue checks of every slot's build.</summary>
+        public static BuildBudgets Of(IEnumerable<BuildResult> results)
+        {
+            int solves = 0;
+            int overruns = 0;
+            int checks = 0;
+            int clueOverruns = 0;
+            int faults = 0;
+            foreach (BuildResult result in results)
+            {
+                bool plainBuilt = !(result is BuildResult.Rejected { Reason: BuildFailure.PlainRejected });
+                solves += result.FailedPlainTries.Count(ReachedPeakPar) + (plainBuilt ? 1 : 0);
+                overruns += result.FailedPlainTries.Count(reason => reason == TryFailure.SolverBudget);
+                faults += result.FailedPlainTries.Count(reason => reason is TryFailure.LoaderRejected or TryFailure.WitnessUnsolvable);
+                checks += result.ClueChecks.Checks;
+                clueOverruns += result.ClueChecks.Overruns;
+            }
+
+            return new BuildBudgets(solves, overruns, new ClueChecks(checks, clueOverruns), faults);
+        }
+
+        /// <summary>A try that failed at or after the PeakPar solve: the solve ran for it.</summary>
+        private static bool ReachedPeakPar(TryFailure reason) =>
+            reason is TryFailure.SolverBudget or TryFailure.SlackOutOfBand or TryFailure.WitnessUnsolvable or TryFailure.NotNovel;
+    }
+
+    /// <summary>The bench pack as built: its levels and its rejected slots, each in slot order, and what its budgets cost.</summary>
+    public sealed record BenchBuild(int Slots, ReadOnlyArray<BenchLevel> Levels, ReadOnlyArray<BenchReject> Rejected, BuildBudgets Budgets)
+    {
+        /// <summary>The plan's shapes with no built level: a bench this small does not cover the plan.</summary>
+        public ReadOnlyArray<BenchShape> MissingShapes =>
+            ReadOnlyArray.CopyOf(LotBenchPlan.Shapes.Where(shape => !Levels.Any(level => LotBenchPlan.ShapeOf(level.Slot) == shape)));
+    }
 
     /// <summary>A fail position: a bot's first failed run on a bench level, played to its fail.</summary>
     public sealed record BenchFail(BenchLevel Level, BotProfile Profile, int Run, Attempt<LotState, Exit, ExitRejection> Attempt, ReadOnlyArray<Exit> Moves);
 
+    /// <summary>The bot run a fail position came from.</summary>
+    public sealed record BenchRun(BotProfileId Profile, int Run);
+
     /// <summary>
-    /// One measured check: the name of its answer, whether it ran out of the budget, the nodes all its solves visited, its
-    /// largest single solve and its solves. PeakPar solves once per bay count it tries, and the fail cause once per entry
-    /// it checks; a default budget limits each solve (<see cref="LotBench.DefaultBudgetFor"/>).
+    /// One measured check: its answer, the nodes all its solves visited, its largest single solve and its solves, and for a
+    /// fail position the run it came from. PeakPar solves once per bay count it tries, and the fail cause once per entry it
+    /// checks; a default budget limits each single solve (<see cref="LotBench.DefaultBudgetFor"/>).
     /// </summary>
-    public sealed record BenchSample(LevelId Level, BenchCheck Check, string Answer, bool RanOut, NodeCount Nodes, NodeCount LargestSolve, int Solves);
+    public sealed record BenchSample(LevelId Level, BenchCheck Check, BenchAnswer Answer, NodeCount Nodes, NodeCount LargestSolve, int Solves, Option<BenchRun> Run)
+    {
+        /// <summary>The check ran out of its budget before it had an answer.</summary>
+        public bool RanOut => Answer is BenchAnswer.BudgetExceeded or BenchAnswer.Unknown;
+    }
+
+    /// <summary>A full-level solve below PeakPar that runs out of a fail-screen budget: what a fail screen's overrun costs.</summary>
+    public sealed record BenchOverrun(BenchLevel Level, CapacityCount Bays, NodeBudget Budget);
 
     /// <summary>
     /// The bench (P9, TC16): builds the bench pack (<see cref="LotBenchPlan"/>), finds its fail positions with the bots, and
     /// measures every check with a budget far above the defaults, so each runs to its answer. Node counts are the same on
-    /// every machine; the caller times each measurement to get the time per node.
+    /// every machine; the caller times what needs timing.
     /// </summary>
     public static class LotBench
     {
@@ -75,13 +144,16 @@ namespace PuzzleCore.Gen
 
             var levels = new List<BenchLevel>();
             var rejected = new List<BenchReject>();
+            var results = new List<BuildResult>();
             for (int index = 0; index < count; index++)
             {
                 var slot = new LevelIndex(index);
                 LevelId id = LevelId.For(LotBenchPlan.Pack, slot).TryGet(out LevelId levelId)
                     ? levelId
                     : throw new InvalidOperationException("The bench pack id leaves no room for slot " + slot.ToString() + ".");
-                switch (LotPackBuilder.Build(LotBenchPlan.Pack, slot, LotBenchPlan.For(slot), LotBenchPlan.CoversFor(slot), NoveltyWindow.Empty))
+                BuildResult result = LotPackBuilder.Build(LotBenchPlan.Pack, slot, LotBenchPlan.For(slot), LotBenchPlan.CoversFor(slot), NoveltyWindow.Empty);
+                results.Add(result);
+                switch (result)
                 {
                     case BuildResult.Built built:
                         levels.Add(new BenchLevel(slot, id, built.Level));
@@ -94,7 +166,7 @@ namespace PuzzleCore.Gen
                 }
             }
 
-            return new BenchBuild(count, ReadOnlyArray.CopyOf(levels), ReadOnlyArray.CopyOf(rejected));
+            return new BenchBuild(count, ReadOnlyArray.CopyOf(levels), ReadOnlyArray.CopyOf(rejected), BuildBudgets.Of(results));
         }
 
         /// <summary>
@@ -105,16 +177,23 @@ namespace PuzzleCore.Gen
         public static ReadOnlyArray<BenchFail> FailsOf(IReadOnlyList<BenchLevel> levels) =>
             ReadOnlyArray.CopyOf(levels.SelectMany(level => FailingProfiles.SelectMany(profile => FirstFail(level, profile))));
 
-        /// <summary>The generator's PeakPar solve of each level: one solve per bay count, from 3 up, until one wins.</summary>
+        /// <summary>The generator's PeakPar solve of each level, measured by bay count as the generator runs it.</summary>
         public static ReadOnlyArray<BenchSample> PeakParSamples(IReadOnlyList<BenchLevel> levels) =>
-            ReadOnlyArray.CopyOf(levels.Select(PeakParOf));
+            ReadOnlyArray.CopyOf(levels.Select(level =>
+            {
+                LotLevel lot = level.Built.Level;
+                MeasuredPeakPar measured = LotSolver.PeakParMeasured(lot, lot.Bays.AsCapacity, MeasureBudget);
+                return new BenchSample(
+                    level.Id, BenchCheck.PeakPar, AnswerOf(measured.Result), new NodeCount(measured.Solves.Sum(solve => solve.Value)),
+                    new NodeCount(measured.Solves.Max(solve => solve.Value)), measured.Solves.Count, Option.None<BenchRun>());
+            }));
 
         /// <summary>The coverer's grade of each covered level, at the level start.</summary>
         public static ReadOnlyArray<BenchSample> GradeSamples(IReadOnlyList<BenchLevel> levels) =>
             ReadOnlyArray.CopyOf(levels.Where(IsCovered).Select(level =>
             {
                 Measured<DeductionGrade> grade = new LotClues(level.Built.Level).GradeMeasured(MeasureBudget);
-                return Single(level.Id, BenchCheck.Grade, NameOf(grade.Result), grade.Result is DeductionGrade.BudgetExceeded, grade.Nodes);
+                return Single(level.Id, BenchCheck.Grade, AnswerOf(grade.Result), grade.Nodes);
             }));
 
         /// <summary>The coverer's uniqueness check of each covered level: one search node per consistency check.</summary>
@@ -123,7 +202,7 @@ namespace PuzzleCore.Gen
             {
                 var model = new CountingClueModel(new LotClues(level.Built.Level));
                 Uniqueness answer = UniquenessCheck.Run(model, MeasureBudget);
-                return Single(level.Id, BenchCheck.Uniqueness, NameOf(answer), answer is Uniqueness.BudgetExceeded, new NodeCount(model.Checks));
+                return Single(level.Id, BenchCheck.Uniqueness, AnswerOf(answer), new NodeCount(model.Checks));
             }));
 
         /// <summary>The fail screen's near miss at each fail position.</summary>
@@ -132,7 +211,7 @@ namespace PuzzleCore.Gen
             {
                 var solver = new MeasuringPositionSolver(fail.Level.Built.Level);
                 NearMiss answer = FailAnalysis.NearMissOf(fail.Attempt, solver, MeasureBudget);
-                return solver.SampleOf(fail.Level.Id, BenchCheck.NearMiss, SimNames.Of(answer), answer is NearMiss.Unknown);
+                return solver.SampleOf(fail, BenchCheck.NearMiss, AnswerOf(answer));
             }));
 
         /// <summary>The fail screen's rewind reach at each fail position.</summary>
@@ -141,7 +220,7 @@ namespace PuzzleCore.Gen
             {
                 var solver = new MeasuringPositionSolver(fail.Level.Built.Level);
                 RewindReach answer = FailAnalysis.RewindReachOf(fail.Attempt, solver, MeasureBudget);
-                return solver.SampleOf(fail.Level.Id, BenchCheck.RewindReach, NameOf(answer), answer == RewindReach.Unknown);
+                return solver.SampleOf(fail, BenchCheck.RewindReach, AnswerOf(answer));
             }));
 
         /// <summary>The fail cause at each fail position: one solve per entry its binary search checks.</summary>
@@ -151,8 +230,31 @@ namespace PuzzleCore.Gen
                 LotLevel level = fail.Level.Built.Level;
                 var solver = new MeasuringPositionSolver(level);
                 FailCause answer = FailAnalysis.CauseOf(fail.Attempt, solver, new LotHiddenMoveCheck(level), MeasureBudget);
-                return solver.SampleOf(fail.Level.Id, BenchCheck.FailCause, SimNames.Of(answer), answer is FailCause.Unknown);
+                return solver.SampleOf(fail, BenchCheck.FailCause, AnswerOf(answer));
             }));
+
+        /// <summary>
+        /// The fail positions where the rewind fallback would decide something (P9): the one rewind-reach solve runs out of
+        /// <paramref name="budget"/>, and a shorter allowed rewind wins within it.
+        /// </summary>
+        public static int RewindFallbackCases(IReadOnlyList<BenchFail> fails, NodeBudget budget) => fails.Count(fail =>
+        {
+            var solver = new LotPositionSolver(fail.Level.Built.Level);
+            return FailAnalysis.RewindReachOf(fail.Attempt, solver, budget) == RewindReach.Unknown
+                && Enumerable.Range(1, Math.Max(fail.Attempt.RewindLimit.Value - 1, 0)).Any(moves =>
+                    fail.Attempt.PeekRewind(new MoveCount(moves)).TryGet(out LotState rewound)
+                    && solver.SolveFrom(rewound, budget) is SolveResult<Exit>.Solved);
+        });
+
+        /// <summary>
+        /// For each level, its first full solve below PeakPar, from 3 bays up, that runs out of <paramref name="budget"/>: a
+        /// solve that uses the whole fail-screen budget, so its time is what an overrun on the fail screen costs.
+        /// </summary>
+        public static ReadOnlyArray<BenchOverrun> OverrunsOf(IReadOnlyList<BenchLevel> levels, NodeBudget budget) =>
+            ReadOnlyArray.CopyOf(levels.SelectMany(level => Enumerable.Range(LotSolver.SetSize, Math.Max(level.Built.PeakPar.Value - LotSolver.SetSize, 0))
+                .Select(bays => new BenchOverrun(level, new CapacityCount(bays), budget))
+                .Where(overrun => LotSolver.Solve(overrun.Level.Built.Level, overrun.Bays, budget) is SolveResult<Exit>.BudgetExceeded)
+                .Take(1)));
 
         /// <summary>The default budget that limits each solve of the check: what the engineering gate holds its p99 to.</summary>
         public static NodeBudget DefaultBudgetFor(BenchCheck check) => check switch
@@ -197,54 +299,57 @@ namespace PuzzleCore.Gen
             }
         }
 
-        private static BenchSample PeakParOf(BenchLevel level)
+        private static BenchSample Single(LevelId level, BenchCheck check, BenchAnswer answer, NodeCount nodes) =>
+            new(level, check, answer, nodes, nodes, 1, Option.None<BenchRun>());
+
+        private static BenchAnswer AnswerOf(PeakParResult result) => result switch
         {
-            LotLevel lot = level.Built.Level;
-            int nodes = 0;
-            int largest = 0;
-            int solves = 0;
-            for (int bays = LotSolver.SetSize; bays <= lot.Bays.Value; bays++)
-            {
-                Measured<SolveResult<Exit>> tried = LotSolver.SolveMeasured(lot, new CapacityCount(bays), MeasureBudget);
-                nodes += tried.Nodes.Value;
-                largest = Math.Max(largest, tried.Nodes.Value);
-                solves++;
-                if (!(tried.Result is SolveResult<Exit>.Unsolvable))
-                {
-                    string answer = tried.Result is SolveResult<Exit>.Solved ? "Found" : "BudgetExceeded";
-                    return new BenchSample(level.Id, BenchCheck.PeakPar, answer, tried.Result is SolveResult<Exit>.BudgetExceeded, new NodeCount(nodes), new NodeCount(largest), solves);
-                }
-            }
+            PeakParResult.Found => BenchAnswer.Found,
+            PeakParResult.Unsolvable => BenchAnswer.Unsolvable,
+            PeakParResult.BudgetExceeded => BenchAnswer.BudgetExceeded,
+            _ => throw new ArgumentOutOfRangeException(nameof(result), "Unknown PeakPar result."),
+        };
 
-            return new BenchSample(level.Id, BenchCheck.PeakPar, "Unsolvable", false, new NodeCount(nodes), new NodeCount(largest), solves);
-        }
-
-        private static BenchSample Single(LevelId level, BenchCheck check, string answer, bool ranOut, NodeCount nodes) =>
-            new(level, check, answer, ranOut, nodes, nodes, 1);
-
-        private static string NameOf(DeductionGrade grade) => grade switch
+        private static BenchAnswer AnswerOf(DeductionGrade grade) => grade switch
         {
-            DeductionGrade.Graded => "Graded",
-            DeductionGrade.NeedsGuess => "NeedsGuess",
-            DeductionGrade.BudgetExceeded => "BudgetExceeded",
+            DeductionGrade.Graded => BenchAnswer.Graded,
+            DeductionGrade.NeedsGuess => BenchAnswer.NeedsGuess,
+            DeductionGrade.BudgetExceeded => BenchAnswer.BudgetExceeded,
             _ => throw new ArgumentOutOfRangeException(nameof(grade), "Unknown deduction grade."),
         };
 
-        private static string NameOf(Uniqueness answer) => answer switch
+        private static BenchAnswer AnswerOf(Uniqueness answer) => answer switch
         {
-            Uniqueness.Unique => "Unique",
-            Uniqueness.Multiple => "Multiple",
-            Uniqueness.Contradiction => "Contradiction",
-            Uniqueness.BudgetExceeded => "BudgetExceeded",
+            Uniqueness.Unique => BenchAnswer.Unique,
+            Uniqueness.Multiple => BenchAnswer.Multiple,
+            Uniqueness.Contradiction => BenchAnswer.Contradiction,
+            Uniqueness.BudgetExceeded => BenchAnswer.BudgetExceeded,
             _ => throw new ArgumentOutOfRangeException(nameof(answer), "Unknown uniqueness answer."),
         };
 
-        private static string NameOf(RewindReach answer) => answer switch
+        private static BenchAnswer AnswerOf(NearMiss answer) => answer switch
         {
-            RewindReach.Winnable => "Winnable",
-            RewindReach.NotWinnable => "NotWinnable",
-            RewindReach.Unknown => "Unknown",
+            NearMiss.Yes => BenchAnswer.Yes,
+            NearMiss.No => BenchAnswer.No,
+            NearMiss.SpareUnavailable => BenchAnswer.SpareUnavailable,
+            NearMiss.Unknown => BenchAnswer.Unknown,
+            _ => throw new ArgumentOutOfRangeException(nameof(answer), "Unknown near miss."),
+        };
+
+        private static BenchAnswer AnswerOf(RewindReach answer) => answer switch
+        {
+            RewindReach.Winnable => BenchAnswer.Winnable,
+            RewindReach.NotWinnable => BenchAnswer.NotWinnable,
+            RewindReach.Unknown => BenchAnswer.Unknown,
             _ => throw new ArgumentOutOfRangeException(nameof(answer), answer, "Unknown rewind reach."),
+        };
+
+        private static BenchAnswer AnswerOf(FailCause answer) => answer switch
+        {
+            FailCause.Capacity => BenchAnswer.Capacity,
+            FailCause.Deduction => BenchAnswer.Deduction,
+            FailCause.Unknown => BenchAnswer.Unknown,
+            _ => throw new ArgumentOutOfRangeException(nameof(answer), "Unknown fail cause."),
         };
 
         /// <summary>Covered Lot's position solver, counting the nodes and the solves of every call it answers.</summary>
@@ -266,8 +371,8 @@ namespace PuzzleCore.Gen
                 return measured.Result;
             }
 
-            public BenchSample SampleOf(LevelId level, BenchCheck check, string answer, bool ranOut) =>
-                new(level, check, answer, ranOut, new NodeCount(_nodes), new NodeCount(_largest), _solves);
+            public BenchSample SampleOf(BenchFail fail, BenchCheck check, BenchAnswer answer) =>
+                new(fail.Level.Id, check, answer, new NodeCount(_nodes), new NodeCount(_largest), _solves, Option.Some(new BenchRun(fail.Profile.Id, fail.Run)));
         }
 
         /// <summary>A clue model that counts its consistency checks: the uniqueness search makes exactly one per node.</summary>

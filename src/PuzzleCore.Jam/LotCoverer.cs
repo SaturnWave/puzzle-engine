@@ -21,11 +21,20 @@ namespace PuzzleCore.Jam
         TriesExhausted,
     }
 
+    /// <summary>How many grade and uniqueness checks a covering ran, and how many of them ran out of their budget (P9's bench).</summary>
+    public sealed record ClueChecks(int Checks, int Overruns)
+    {
+        public static ClueChecks None { get; } = new(0, 0);
+    }
+
     public abstract record CoverResult
     {
         private CoverResult()
         {
         }
+
+        /// <summary>Every grade and uniqueness check the covering ran, over all its tries.</summary>
+        public ClueChecks Checks { get; init; } = ClueChecks.None;
 
         public sealed record Covered(CoveredLot Lot) : CoverResult;
 
@@ -51,25 +60,26 @@ namespace PuzzleCore.Jam
         public static CoverResult Cover(LotLevel plain, PackId pack, LevelIndex index, CoverPlan plan)
         {
             Seed seed = Seed.ForPack(pack);
+            var checks = new CheckCounter();
             for (int attempt = 0; attempt < TriesPerSlot; attempt++)
             {
                 Pcg32 coverStream = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Cover, pack, index, attempt));
                 Pcg32 clueStream = SeedDerivation.Stream(seed, StreamKey.ForGenerator(RandomPurpose.Clues, pack, index, attempt));
-                if (TryOnce(plain, plan, coverStream, clueStream).TryGet(out CoveredLot? covered))
+                if (TryOnce(plain, plan, coverStream, clueStream, checks).TryGet(out CoveredLot? covered))
                 {
-                    return new CoverResult.Covered(covered with { Tries = attempt + 1 });
+                    return new CoverResult.Covered(covered with { Tries = attempt + 1 }) { Checks = checks.Total };
                 }
             }
 
-            return new CoverResult.Rejected(CoverFailure.TriesExhausted);
+            return new CoverResult.Rejected(CoverFailure.TriesExhausted) { Checks = checks.Total };
         }
 
-        private static Option<CoveredLot> TryOnce(LotLevel plain, CoverPlan plan, Pcg32 coverStream, Pcg32 clueStream)
+        private static Option<CoveredLot> TryOnce(LotLevel plain, CoverPlan plan, Pcg32 coverStream, Pcg32 clueStream, CheckCounter checks)
         {
             bool clustered = plan.Rung == DeductionRung.D3;
             bool[] covered = ChooseCovers(plain, plan.Covers, coverStream, clustered);
             bool solvedWithoutTags = Build(plain, covered, new List<LotClue>()).TryGet(out LotLevel? bare)
-                && !(new LotClues(bare).Grade(CheckBudget) is DeductionGrade.NeedsGuess);
+                && !(checks.Grade(new LotClues(bare)) is DeductionGrade.NeedsGuess);
             if (solvedWithoutTags)
             {
                 return Option.None<CoveredLot>();
@@ -89,7 +99,7 @@ namespace PuzzleCore.Jam
             foreach (LotClue candidate in candidates)
             {
                 chosen.Add(candidate);
-                grade = GradeAt(plain, covered, chosen, plan.Rung);
+                grade = GradeAt(plain, covered, chosen, plan.Rung, checks);
                 if (grade.HasValue)
                 {
                     break;
@@ -97,7 +107,7 @@ namespace PuzzleCore.Jam
 
                 // A tag that solves the level at another rung is skipped: more tags never make a solved
                 // deduction harder, so keeping it would end the search at the wrong rung.
-                if (IsGraded(plain, covered, chosen))
+                if (IsGraded(plain, covered, chosen, checks))
                 {
                     chosen.RemoveAt(chosen.Count - 1);
                 }
@@ -112,7 +122,7 @@ namespace PuzzleCore.Jam
             foreach (LotClue tag in chosen.ToList())
             {
                 var without = chosen.Where(other => !ReferenceEquals(other, tag)).ToList();
-                if (GradeAt(plain, covered, without, plan.Rung).HasValue)
+                if (GradeAt(plain, covered, without, plan.Rung, checks).HasValue)
                 {
                     chosen = without;
                 }
@@ -124,9 +134,9 @@ namespace PuzzleCore.Jam
             }
 
             var clues = new LotClues(level);
-            if (!(clues.Grade(CheckBudget) is DeductionGrade.Graded final)
+            if (!(checks.Grade(clues) is DeductionGrade.Graded final)
                 || final.Rung != plan.Rung
-                || !(UniquenessCheck.Run(clues, CheckBudget) is Uniqueness.Unique unique)
+                || !(checks.Unique(clues) is Uniqueness.Unique unique)
                 || !MatchesTruth(level, unique.Answer))
             {
                 return Option.None<CoveredLot>();
@@ -136,20 +146,20 @@ namespace PuzzleCore.Jam
         }
 
         /// <summary>The grade when reasoning alone resolves every cover and the hardest step is exactly <paramref name="rung"/>.</summary>
-        private static Option<DeductionGrade.Graded> GradeAt(LotLevel plain, bool[] covered, List<LotClue> tags, DeductionRung rung)
+        private static Option<DeductionGrade.Graded> GradeAt(LotLevel plain, bool[] covered, List<LotClue> tags, DeductionRung rung, CheckCounter checks)
         {
             if (!Build(plain, covered, tags).TryGet(out LotLevel? level))
             {
                 return Option.None<DeductionGrade.Graded>();
             }
 
-            return new LotClues(level).Grade(CheckBudget) is DeductionGrade.Graded graded && graded.Rung == rung
+            return checks.Grade(new LotClues(level)) is DeductionGrade.Graded graded && graded.Rung == rung
                 ? Option.Some(graded)
                 : Option.None<DeductionGrade.Graded>();
         }
 
-        private static bool IsGraded(LotLevel plain, bool[] covered, List<LotClue> tags) =>
-            Build(plain, covered, tags).TryGet(out LotLevel? level) && new LotClues(level).Grade(CheckBudget) is DeductionGrade.Graded;
+        private static bool IsGraded(LotLevel plain, bool[] covered, List<LotClue> tags, CheckCounter checks) =>
+            Build(plain, covered, tags).TryGet(out LotLevel? level) && checks.Grade(new LotClues(level)) is DeductionGrade.Graded;
 
         /// <summary>
         /// Covered vehicles drawn without replacement. Clustered draws (for D3) prefer a vehicle that
@@ -284,6 +294,38 @@ namespace PuzzleCore.Jam
             var definition = new LotDefinition(plain.Size.Width, plain.Size.Height, plain.Bays.Value,
                 ReadOnlyArray.CopyOf(pillars), ReadOnlyArray.CopyOf(vehicles), ReadOnlyArray.CopyOf(tags));
             return LotLoader.Load(definition) is LoadResult.Loaded loaded ? Option.Some(loaded.Level) : Option.None<LotLevel>();
+        }
+
+        /// <summary>The coverer's grade and uniqueness checks under its budget, counted with the ones that ran out.</summary>
+        private sealed class CheckCounter
+        {
+            private int _checks;
+            private int _overruns;
+
+            public ClueChecks Total => new(_checks, _overruns);
+
+            public DeductionGrade Grade(LotClues clues)
+            {
+                DeductionGrade grade = clues.Grade(CheckBudget);
+                Count(grade is DeductionGrade.BudgetExceeded);
+                return grade;
+            }
+
+            public Uniqueness Unique(LotClues clues)
+            {
+                Uniqueness answer = UniquenessCheck.Run(clues, CheckBudget);
+                Count(answer is Uniqueness.BudgetExceeded);
+                return answer;
+            }
+
+            private void Count(bool ranOut)
+            {
+                _checks++;
+                if (ranOut)
+                {
+                    _overruns++;
+                }
+            }
         }
 
         private static bool MatchesTruth(LotLevel level, HiddenAssignment answer)

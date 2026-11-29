@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Rules;
@@ -62,6 +63,37 @@ namespace PuzzleCore.Tests.Jam
             }
 
             Assert.True(positions >= 150, "Only " + positions.ToString(System.Globalization.CultureInfo.InvariantCulture) + " positions were checked.");
+        }
+
+        [Fact]
+        public void A_measured_peak_par_answers_as_peak_par_with_the_nodes_of_each_bay_count_it_tried()
+        {
+            int levels = 0;
+            foreach (LotLevel level in GeneratedLevels("solver-property-a", 40))
+            {
+                MeasuredPeakPar measured = LotSolver.PeakParMeasured(level, level.Bays.AsCapacity, Ample);
+                var found = Assert.IsType<PeakParResult.Found>(measured.Result);
+                IEnumerable<NodeCount> perBays = Enumerable.Range(LotSolver.SetSize, found.Peak.Value - LotSolver.SetSize + 1)
+                    .Select(bays => LotSolver.SolveMeasured(level, new CapacityCount(bays), Ample).Nodes);
+
+                Assert.Equal(LotSolver.PeakPar(level, level.Bays.AsCapacity, Ample), measured.Result);
+                Assert.Equal(perBays, measured.Solves);
+                levels++;
+            }
+
+            Assert.True(levels >= 30, "Too few levels were generated.");
+        }
+
+        [Fact]
+        public void A_peak_par_that_runs_out_reports_every_solve_it_ran_up_to_the_one_that_ran_out()
+        {
+            LotLevel level = GeneratedLevels("solver-property-a", 40).First(candidate => candidate.VehicleCount >= 18);
+
+            MeasuredPeakPar measured = LotSolver.PeakParMeasured(level, level.Bays.AsCapacity, new NodeBudget(2));
+
+            var exceeded = Assert.IsType<PeakParResult.BudgetExceeded>(measured.Result);
+            Assert.Equal(new NodeCount(3), exceeded.NodesUsed);
+            Assert.Equal(new[] { new NodeCount(3) }, measured.Solves);
         }
 
         [Fact]

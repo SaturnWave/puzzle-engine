@@ -27,6 +27,15 @@ namespace PuzzleCore.Jam
         {
         }
 
+        /// <summary>
+        /// Why each plain generator try that did not build the level failed, in try order: all of them on PlainRejected, the
+        /// tries before the one that built it otherwise. The bench (P9) counts the tries a budget lost.
+        /// </summary>
+        public ReadOnlyArray<TryFailure> FailedPlainTries { get; init; }
+
+        /// <summary>The coverer's grade and uniqueness checks on a covered slot, with the ones that ran out; none on a plain slot.</summary>
+        public ClueChecks ClueChecks { get; init; } = ClueChecks.None;
+
         public sealed record Built(BuiltLevel Level) : BuildResult;
 
         public sealed record Rejected(BuildFailure Reason) : BuildResult
@@ -70,8 +79,8 @@ namespace PuzzleCore.Jam
         public static BuildResult Build(PackId pack, LevelIndex index, LotPlan plan, Option<CoverPlan> covers, NoveltyWindow recent) =>
             LotGenerator.Generate(pack, index, plan, recent) switch
             {
-                GenerateResult.Generated plain => WithCovers(plain.Lot, pack, index, covers),
-                GenerateResult.Rejected failed => new BuildResult.Rejected(BuildFailure.PlainRejected) { GeneratorTries = failed.Tries },
+                GenerateResult.Generated plain => WithCovers(plain.Lot, pack, index, covers) with { FailedPlainTries = plain.Lot.FailedTries },
+                GenerateResult.Rejected failed => new BuildResult.Rejected(BuildFailure.PlainRejected) { GeneratorTries = failed.Tries, FailedPlainTries = failed.Tries },
                 _ => throw new InvalidOperationException("GenerateResult is a closed set."),
             };
 
@@ -83,12 +92,13 @@ namespace PuzzleCore.Jam
                 return new BuildResult.Built(new BuiltLevel(lot.Level, lot.PeakPar, lot.ParPath, Option.None<DeductionGrade.Graded>()));
             }
 
-            if (!(LotCoverer.Cover(lot.Level, pack, index, coverPlan) is CoverResult.Covered covered))
+            CoverResult cover = LotCoverer.Cover(lot.Level, pack, index, coverPlan);
+            if (!(cover is CoverResult.Covered covered))
             {
-                return new BuildResult.Rejected(BuildFailure.CoverRejected);
+                return new BuildResult.Rejected(BuildFailure.CoverRejected) { ClueChecks = cover.Checks };
             }
 
-            return new BuildResult.Built(new BuiltLevel(covered.Lot.Level, lot.PeakPar, lot.ParPath, Option.Some(covered.Lot.Grade)));
+            return new BuildResult.Built(new BuiltLevel(covered.Lot.Level, lot.PeakPar, lot.ParPath, Option.Some(covered.Lot.Grade))) { ClueChecks = cover.Checks };
         }
     }
 }

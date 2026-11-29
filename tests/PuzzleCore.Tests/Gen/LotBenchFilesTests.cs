@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using PuzzleCore.Bot;
 using PuzzleCore.Gen;
 using PuzzleCore.Jam;
 using PuzzleCore.Play;
@@ -40,7 +41,7 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(samples.Count + 2, rows.Length);
             BenchSample first = samples[0];
             Assert.Equal(
-                string.Join(",", first.Level.Value, "peakPar", "Found", "0", Number(first.Nodes.Value), Number(first.LargestSolve.Value), Number(first.Solves)),
+                string.Join(",", first.Level.Value, "peakPar", "Found", "0", Number(first.Nodes.Value), Number(first.LargestSolve.Value), Number(first.Solves), string.Empty, string.Empty),
                 rows[1]);
         }
 
@@ -58,6 +59,8 @@ namespace PuzzleCore.Tests.Gen
             Assert.True(fails.Select(fail => fail.Level.Id).Distinct().Count() >= 2, "The fail positions come from fewer than two levels.");
 
             Assert.Equal(LotBenchFiles.Csv(samples), File.ReadAllText(Path.Combine(_folder, LotBenchFiles.SamplesFileName), Encoding.UTF8));
+            string[] rows = LotBenchFiles.Csv(samples).Split('\n');
+            Assert.EndsWith("," + BotNames.Of(fails[0].Profile.Id) + "," + Number(fails[0].Run), rows[1], StringComparison.Ordinal);
             Assert.Equal(fails.Count, Directory.GetFiles(_folder, "*.pc-record.json").Length);
             Assert.Equal(fails.Select(fail => fail.Level.Id).Distinct().Count(), Directory.GetFiles(_folder, "*.pc-lot").Length);
             foreach (BenchFail fail in fails)
