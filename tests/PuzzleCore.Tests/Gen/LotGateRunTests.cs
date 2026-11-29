@@ -45,12 +45,14 @@ namespace PuzzleCore.Tests.Gen
                 Slot(1, good with { ParPath = ReadOnlyArray.CopyOf(good.ParPath.Append(good.ParPath[good.ParPath.Count - 1])) }),
                 Slot(2, new BuiltLevel(twoAnswers, found.Peak, found.Path, Option.None<DeductionGrade.Graded>())),
                 new PackSlot(new LevelIndex(3), new BuildResult.Rejected(BuildFailure.PlainRejected)),
-                Slot(4, new BuiltLevel(freeCars, new CapacityCount(4), peakOfFour, Option.None<DeductionGrade.Graded>())));
+                Slot(4, new BuiltLevel(freeCars, new CapacityCount(4), peakOfFour, Option.None<DeductionGrade.Graded>())),
+                Slot(5, new BuiltLevel(freeCars, new CapacityCount(3), peakOfFour, Option.None<DeductionGrade.Graded>())));
 
             GateRun run = LotGateRun.Check(Campaign, slots);
 
+            // Slot 4 claims a PeakPar of 4 that only the min-peak search refutes; slot 5 claims the right 3 with a path that peaks at 4.
             Assert.Equal(4, LotSolver.PeakOf(freeCars, peakOfFour));
-            Assert.Equal(new GateRun(Campaign, 5, 4, 1, 0, 1, 0, 1, 2), run);
+            Assert.Equal(new GateRun(Campaign, 6, 5, 1, 0, 1, 0, 1, 3), run);
             Assert.False(run.Passed);
         }
 
