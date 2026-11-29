@@ -474,12 +474,13 @@ public static class RealMoney { public static RealMoneyLabel For(Gold price, IRe
 public readonly struct UtcInstant { public long UnixSeconds { get; } public UtcDay Day { get; } }  // never before 1970
 public readonly struct UtcDay { public long Number { get; } }                // days from 1970-01-01; rolls over at 00:00 UTC
 public readonly struct GameSessionNumber { public int Value { get; } }       // 1 for the device's first session, then +1
+public readonly struct DayAdCount { public UtcDay Day { get; } public AdCount Ads { get; } public AdCount On(UtcDay day); }  // 0 on another day
 public sealed class PlayCounters
 {   // FirstLaunch(at), Restore(...saved properties...); then Launched, Foregrounded, Backgrounded, FailScreenShown and
     // RewardedAdWatched, each (UtcInstant at), each giving the counts after it. A session ends after 30 minutes in the
     // background (a clock that went back counts no time); an event on another UTC day starts that day's count at zero.
     public GameSessionNumber Session { get; } public OfferCount FailScreensThisSession { get; }  // -> OfferContext
-    public AdCount RewardedAdsThisSession { get; } public AdCount RewardedAdsOn(UtcDay day);
+    public AdCount RewardedAdsThisSession { get; } public DayAdCount RewardedAdsOfDay { get; }  // the day of the latest event
     public RewardedAdCapState AdCap(UtcInstant now, FirstGame firstGame, AdCount thisAttempt);
 }
 ```
@@ -668,7 +669,7 @@ Covered Lot and Sealed Vials are built in parallel, each by its own Claude Code 
 | `PuzzleMeta` and the client-rules project `src/PuzzleClient` (`Interstitials.After`) | Covered Lot session | P8 (delivered) | `PuzzleMeta` holds `Gold`, `CurrencyCode`, `Money`, `ProductId`, `GoldPack` and `RealMoney.For`; `PuzzleClient` holds `Interstitials.After` and `RemoveAds.EntitlementOf`, as §7 sketches them. Both games use them as they are; prices are inputs (Q43) |
 | `bench`, the default `NodeBudget`s and the PuzzleCore-family consumer compile test | Covered Lot session | P9 | No default budgets: every caller passes its own. Sort measures its own budgets as its core is built |
 | Meta rules and economy numbers in §7 | Covered Lot session, agreed with the Sealed Vials session and approved by the user | P14 | §7's "To design" list; none of it is built |
-| The shared client package (`Shared.Client`) | Whichever session reaches its Unity work first; the other extends it additively | Covered Lot: P11 (delivered) | `unity/shared-client` (`com.saturnwave.shared-client`, namespace `SharedClient`) holds `PlayCounters` (Q4, Q44) with `UtcInstant`, `UtcDay` and `GameSessionNumber`, and its own EditMode tests; `src/Shared.Client` builds the same files under the engine's guards. The offer-screen logic, the analytics adapter, input and the UI kit join it by small additions |
+| The shared client package (`Shared.Client`) | Whichever session reaches its Unity work first; the other extends it additively | Covered Lot: P11 (delivered) | `unity/shared-client` (`com.saturnwave.shared-client`, namespace `SharedClient`) holds `PlayCounters` (Q4, Q44) with `UtcInstant`, `UtcDay` and `GameSessionNumber`, and its own EditMode tests with their culture guard; `src/Shared.Client` builds the same files under the engine's guards. The interstitial counts that `LevelEndContext` needs join it with the ads SDK (Covered Lot P15), and the offer-screen logic, the analytics adapter, input and the UI kit as the games build them, by small additions |
 | The Unity editor version | Whichever session reaches its Unity work first | Covered Lot: the simple Unity UI after P5 (delivered) | Unity 6000.3.29f1, recorded below |
 | Sort's modules: `PuzzleCore.Sort`, Sort's events, its position solver, `SortClues`, its generator and its bots | Sealed Vials session | The Sealed Vials plan | Covered Lot assumes nothing from them. Any PuzzleCore change they need is small and additive (Q53) |
 

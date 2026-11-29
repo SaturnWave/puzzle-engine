@@ -6,7 +6,8 @@ namespace SharedClient
 {
     /// <summary>
     /// Which game session this is on the device: 1 for the first, and one more for each new session (Q44), so a change of
-    /// number marks the start of a session. Never below 1.
+    /// number marks the start of a session. Never below 1, but for default(GameSessionNumber), which is no session number:
+    /// start from <see cref="First"/>.
     /// </summary>
     public readonly struct GameSessionNumber : IEquatable<GameSessionNumber>
     {

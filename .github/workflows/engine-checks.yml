@@ -1,11 +1,11 @@
-# The engine's checks on every push and pull request (Q87): the solution built with warnings as errors, every test
-# under each hostile culture, and the playtest, which is not in the solution. Unity is not needed. The actions are
-# pinned to the commits of their release tags.
+# The engine's checks on every push (Q87): the solution built with warnings as errors, every test under each hostile
+# culture, the Release build that the games stage, and the playtest, which is not in the solution. Unity is not needed.
+# Both sessions merge by fast-forward and push their branches, so a push covers every change. The actions are pinned to
+# the commits of their release tags.
 name: Engine checks
 
 on:
   push:
-  pull_request:
 
 permissions:
   contents: read
@@ -38,5 +38,7 @@ jobs:
         run: dotnet build PuzzleEngine.sln -nologo
       - name: Test under ${{ matrix.culture }}
         run: dotnet test PuzzleEngine.sln --no-build -nologo
+      - name: Build the solution in Release, as the games stage it
+        run: dotnet build PuzzleEngine.sln -c Release -nologo
       - name: Build the playtest
         run: dotnet build clients/Playtest -nologo

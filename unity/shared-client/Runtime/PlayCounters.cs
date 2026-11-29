@@ -9,10 +9,11 @@ namespace SharedClient
     /// the rewarded ads of the game session, and the rewarded ads of the UTC day.
     /// <list type="bullet">
     /// <item>A game session runs from the app's foreground until the app has been in the background for 30 minutes (Q44).
-    /// A clock that went back never counts as time away, so it never ends a session.</item>
-    /// <item>A day is the UTC day, which rolls over at 00:00 UTC (E1). An event on another day than the counted one starts
-    /// that day's count at zero, also when the clock went back: a device whose clock was wrong and is set right is not held
-    /// to the wrong day's count.</item>
+    /// A clock that went back never counts as time away, so it never ends a session. Events counted while the app is in
+    /// the background (an ad's reward that arrives late, say) count for the session and leave the time away as it was.</item>
+    /// <item>A day is the UTC day, which rolls over at 00:00 UTC (E1). Only the day of the latest event is kept: an event on
+    /// another day starts that day's count at zero, also when the clock went back, so a device whose clock was wrong and is
+    /// set right is not held to the wrong day's count.</item>
     /// </list>
     /// Immutable: each event gives the counts after it. The game keeps the latest, saves its properties, and gives them
     /// back to <see cref="Restore"/> when the app starts again. The moments come from the game, which reads the clock; the
@@ -34,14 +35,14 @@ namespace SharedClient
             UtcInstant lastEventAt,
             OfferCount failScreensThisSession,
             AdCount rewardedAdsThisSession,
-            AdCount rewardedAdsOnDay)
+            DayAdCount rewardedAdsOfDay)
         {
             Session = session;
             BackgroundSince = backgroundSince;
             LastEventAt = lastEventAt;
             FailScreensThisSession = failScreensThisSession;
             RewardedAdsThisSession = rewardedAdsThisSession;
-            RewardedAdsOnDay = rewardedAdsOnDay;
+            RewardedAdsOfDay = rewardedAdsOfDay;
         }
 
         /// <summary>The game session the session counts belong to.</summary>
@@ -50,11 +51,12 @@ namespace SharedClient
         /// <summary>None while the app is in the foreground; otherwise the moment it went to the background.</summary>
         public Option<UtcInstant> BackgroundSince { get; }
 
-        /// <summary>The moment of the most recent event, as the clock gave it.</summary>
+        /// <summary>
+        /// The moment of the most recent event, as the clock gave it. It moves only with this type's events; a game that
+        /// wants a crash to count from a later moment calls <see cref="Foregrounded"/> while in the foreground, which only
+        /// moves this moment on.
+        /// </summary>
         public UtcInstant LastEventAt { get; }
-
-        /// <summary>The UTC day of the most recent event: the day <see cref="RewardedAdsOnDay"/> counts.</summary>
-        public UtcDay Day => LastEventAt.Day;
 
         /// <summary>Fail screens shown in this game session. Each one counts toward <see cref="FailOffer.ScreensPerSession"/>.</summary>
         public OfferCount FailScreensThisSession { get; }
@@ -62,16 +64,16 @@ namespace SharedClient
         /// <summary>Rewarded ads watched in this game session.</summary>
         public AdCount RewardedAdsThisSession { get; }
 
-        /// <summary>Rewarded ads watched on <see cref="Day"/>. <see cref="RewardedAdsOn"/> reads the count of any day.</summary>
-        public AdCount RewardedAdsOnDay { get; }
+        /// <summary>Rewarded ads watched on the UTC day of the latest event; <see cref="DayAdCount.On"/> reads the count of a given day.</summary>
+        public DayAdCount RewardedAdsOfDay { get; }
 
         /// <summary>The counts at the app's first launch on this device: the first game session, in the foreground, with nothing counted.</summary>
         public static PlayCounters FirstLaunch(UtcInstant at) =>
-            new PlayCounters(GameSessionNumber.First, Option.None<UtcInstant>(), at, NoFailScreens, NoAds, NoAds);
+            new PlayCounters(GameSessionNumber.First, Option.None<UtcInstant>(), at, NoFailScreens, NoAds, new DayAdCount(at.Day, NoAds));
 
         /// <summary>
-        /// The counts as the game saved them, given back when the app starts again; then call <see cref="Launched"/>. Pass
-        /// the saved properties with named arguments, as several share a type. Every combination of them can be saved.
+        /// The counts as the game saved them, given back when the app starts again; then call <see cref="Launched"/>. Every
+        /// combination of them can be saved, so none is refused.
         /// </summary>
         public static PlayCounters Restore(
             GameSessionNumber session,
@@ -79,8 +81,8 @@ namespace SharedClient
             UtcInstant lastEventAt,
             OfferCount failScreensThisSession,
             AdCount rewardedAdsThisSession,
-            AdCount rewardedAdsOnDay) =>
-            new PlayCounters(session, backgroundSince, lastEventAt, failScreensThisSession, rewardedAdsThisSession, rewardedAdsOnDay);
+            DayAdCount rewardedAdsOfDay) =>
+            new PlayCounters(session, backgroundSince, lastEventAt, failScreensThisSession, rewardedAdsThisSession, rewardedAdsOfDay);
 
         /// <summary>
         /// The app's process started again, with the counts it saved. The time away runs from the moment the app went to
@@ -102,10 +104,13 @@ namespace SharedClient
             PlayCounters moved = MovedTo(at);
             return BackgroundSince.HasValue
                 ? moved
-                : new PlayCounters(moved.Session, Option.Some(at), moved.LastEventAt, moved.FailScreensThisSession, moved.RewardedAdsThisSession, moved.RewardedAdsOnDay);
+                : new PlayCounters(moved.Session, Option.Some(at), moved.LastEventAt, moved.FailScreensThisSession, moved.RewardedAdsThisSession, moved.RewardedAdsOfDay);
         }
 
-        /// <summary>A fail screen was shown. It counts toward the session's screens even with no paid option on it.</summary>
+        /// <summary>
+        /// A fail screen was shown. It counts toward the session's screens even with no paid option on it, and leaves the
+        /// time away as it was when the app is in the background.
+        /// </summary>
         public PlayCounters FailScreenShown(UtcInstant at)
         {
             PlayCounters moved = MovedTo(at);
@@ -115,24 +120,25 @@ namespace SharedClient
                 moved.LastEventAt,
                 new OfferCount(checked(moved.FailScreensThisSession.Value + 1)),
                 moved.RewardedAdsThisSession,
-                moved.RewardedAdsOnDay);
+                moved.RewardedAdsOfDay);
         }
 
-        /// <summary>The player watched a rewarded ad through to its reward. It counts for the game session and for the day.</summary>
+        /// <summary>
+        /// The player watched a rewarded ad through to its reward. It counts for the game session and for the day, and
+        /// leaves the time away as it was when the app is in the background.
+        /// </summary>
         public PlayCounters RewardedAdWatched(UtcInstant at)
         {
             PlayCounters moved = MovedTo(at);
+            DayAdCount day = moved.RewardedAdsOfDay;
             return new PlayCounters(
                 moved.Session,
                 moved.BackgroundSince,
                 moved.LastEventAt,
                 moved.FailScreensThisSession,
                 new AdCount(checked(moved.RewardedAdsThisSession.Value + 1)),
-                new AdCount(checked(moved.RewardedAdsOnDay.Value + 1)));
+                new DayAdCount(day.Day, new AdCount(checked(day.Ads.Value + 1))));
         }
-
-        /// <summary>The rewarded ads watched on <paramref name="day"/>: the count of <see cref="Day"/>, and zero on any other day.</summary>
-        public AdCount RewardedAdsOn(UtcDay day) => day == Day ? RewardedAdsOnDay : NoAds;
 
         /// <summary>
         /// The rewarded-ad caps of an offer at <paramref name="now"/>: this game session's ads, and the ads of the UTC day
@@ -144,13 +150,13 @@ namespace SharedClient
                 FirstGame: firstGame,
                 ThisAttempt: thisAttempt,
                 ThisSession: RewardedAdsThisSession,
-                ThisUtcDay: RewardedAdsOn(now.Day));
+                ThisUtcDay: RewardedAdsOfDay.On(now.Day));
 
-        /// <summary>The counts at <paramref name="at"/>: the latest moment, and a count starting at zero on another day.</summary>
+        /// <summary>The counts at <paramref name="at"/>: the latest moment, and a day's count starting at zero on another day.</summary>
         private PlayCounters MovedTo(UtcInstant at)
         {
-            AdCount adsOnDay = at.Day == Day ? RewardedAdsOnDay : NoAds;
-            return new PlayCounters(Session, BackgroundSince, at, FailScreensThisSession, RewardedAdsThisSession, adsOnDay);
+            DayAdCount day = at.Day == RewardedAdsOfDay.Day ? RewardedAdsOfDay : new DayAdCount(at.Day, NoAds);
+            return new PlayCounters(Session, BackgroundSince, at, FailScreensThisSession, RewardedAdsThisSession, day);
         }
 
         /// <summary>Back in the foreground at <paramref name="at"/> after being away since <paramref name="since"/>.</summary>
@@ -159,8 +165,8 @@ namespace SharedClient
             PlayCounters moved = MovedTo(at);
             bool sessionEnded = at.SecondsSince(since) >= SessionEndsAfterBackgroundSeconds;
             return sessionEnded
-                ? new PlayCounters(moved.Session.Next, Option.None<UtcInstant>(), moved.LastEventAt, NoFailScreens, NoAds, moved.RewardedAdsOnDay)
-                : new PlayCounters(moved.Session, Option.None<UtcInstant>(), moved.LastEventAt, moved.FailScreensThisSession, moved.RewardedAdsThisSession, moved.RewardedAdsOnDay);
+                ? new PlayCounters(moved.Session.Next, Option.None<UtcInstant>(), moved.LastEventAt, NoFailScreens, NoAds, moved.RewardedAdsOfDay)
+                : new PlayCounters(moved.Session, Option.None<UtcInstant>(), moved.LastEventAt, moved.FailScreensThisSession, moved.RewardedAdsThisSession, moved.RewardedAdsOfDay);
         }
     }
 }

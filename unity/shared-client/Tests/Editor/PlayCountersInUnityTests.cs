@@ -1,5 +1,4 @@
 #nullable enable
-using System.Globalization;
 using NUnit.Framework;
 using PuzzleCore;
 using PuzzleCore.Play;
@@ -7,20 +6,14 @@ using PuzzleCore.Play;
 namespace SharedClient.Tests
 {
     /// <summary>
-    /// The game-session and UTC-day counters inside Unity, under the culture of the run: the rules the engine's .NET tests
-    /// pin in full (tests/PuzzleCore.Tests/SharedClient), checked once more on Unity's compiler and runtime.
+    /// The game-session and UTC-day counters inside Unity, under the culture of the run (TestCulture, CultureGuardTests):
+    /// the rules the engine's .NET tests pin in full (tests/PuzzleCore.Tests/SharedClient), checked once more on Unity's
+    /// compiler and runtime.
     /// </summary>
     public sealed class PlayCountersInUnityTests
     {
         private const int Day = 20_000;
         private const int ThirtyMinutes = PlayCounters.SessionEndsAfterBackgroundMinutes * 60;
-
-        [Test]
-        public void The_tests_run_under_the_culture_the_run_names()
-        {
-            Assert.That(CultureInfo.CurrentCulture.Name, Is.EqualTo(TestCulture.Requested));
-            Assert.That(CultureInfo.CurrentUICulture.Name, Is.EqualTo(TestCulture.Requested));
-        }
 
         [Test]
         public void A_session_ends_after_exactly_thirty_minutes_in_the_background()
@@ -52,7 +45,7 @@ namespace SharedClient.Tests
 
             PlayCounters nextDay = lateNight.RewardedAdWatched(At(Day + 1, 0));
 
-            Assert.That(nextDay.RewardedAdsOnDay, Is.EqualTo(new AdCount(1)));
+            Assert.That(nextDay.RewardedAdsOfDay, Is.EqualTo(new DayAdCount(new UtcDay(Day + 1), new AdCount(1))));
             Assert.That(nextDay.RewardedAdsThisSession, Is.EqualTo(new AdCount(2)));
             Assert.That(lateNight.AdCap(At(Day + 1, 0), FirstGame.Completed, new AdCount(0)),
                 Is.EqualTo(new RewardedAdCapState(FirstGame: FirstGame.Completed, ThisAttempt: new AdCount(0), ThisSession: new AdCount(1), ThisUtcDay: new AdCount(0))));

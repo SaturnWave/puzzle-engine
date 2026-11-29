@@ -154,7 +154,7 @@ namespace PuzzleCore.Tests.Guards
             using var inspection = new AssemblyInspection(Path.Combine(AppContext.BaseDirectory, ProjectRules.AssemblyFileName(project)));
 
             IEnumerable<string> forbidden = inspection.ReferencedAssemblyNames()
-                .Where(name => name.StartsWith("Puzzle", StringComparison.Ordinal))
+                .Where(name => ProjectRules.AllowedProjectReferences.ContainsKey(name))
                 .Except(ProjectRules.AllowedProjectReferences[project], StringComparer.Ordinal);
 
             Assert.Empty(forbidden);

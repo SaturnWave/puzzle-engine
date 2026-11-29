@@ -32,7 +32,7 @@ namespace SharedClient
         /// The whole seconds from <paramref name="earlier"/> to this moment, or zero when this moment comes first: a clock
         /// that went back never counts as time passing.
         /// </summary>
-        public long SecondsSince(UtcInstant earlier) => UnixSeconds > earlier.UnixSeconds ? UnixSeconds - earlier.UnixSeconds : 0;
+        internal long SecondsSince(UtcInstant earlier) => UnixSeconds > earlier.UnixSeconds ? UnixSeconds - earlier.UnixSeconds : 0;
 
         public bool Equals(UtcInstant other) => UnixSeconds == other.UnixSeconds;
 

@@ -2,14 +2,16 @@
 
 The puzzle games' shared client package (Q55): logic and plain building blocks for both Unity projects, never a
 game's look. Each game styles its own screens. Today it holds the game-session and UTC-day counters that the fail offer
-reads (`PlayCounters`, Q4 and Q44). The offer-screen logic, the analytics adapter, input and the UI kit join it as the
-games build them, by small additions.
+reads (`PlayCounters`, Q4 and Q44, with `UtcInstant`, `UtcDay`, `DayAdCount` and `GameSessionNumber`). The interstitial
+counts join it with the ads SDK, and the offer-screen logic, the analytics adapter, input and the UI kit as the games build
+them, by small additions.
 
 - `Runtime/` is the package's code: assembly `Shared.Client`, namespace `SharedClient` (a namespace part named
   `Shared` is a Visual Basic keyword, which the engine's analyzers refuse: CA1716). It references no UnityEngine
   (`noEngineReferences`) and only `PuzzleCore.dll` among the engine's DLLs, which each game stages into its project.
 - `Tests/Editor/` holds the package's own tests, `Shared.Client.Tests`, which each game's Unity checks run in EditMode,
-  once under tr-TR and once under sv-SE (`PUZZLE_TEST_CULTURE`). They fail when the variable names neither.
+  once under tr-TR and once under sv-SE (`PUZZLE_TEST_CULTURE`). They fail when the variable names neither, and their
+  culture guard (`CultureGuardTests`) has the two tests, and writes the line, that the games' report checks look for.
 - A game takes the package from one engine commit, as it takes the engine's DLLs, and commits the `.meta` files its
   Unity writes; the package itself carries none.
 

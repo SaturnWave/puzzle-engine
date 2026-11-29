@@ -22,10 +22,9 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Equal(GameSessionNumber.First, counters.Session);
             Assert.Equal(Option.None<UtcInstant>(), counters.BackgroundSince);
             Assert.Equal(At(Day, 100), counters.LastEventAt);
-            Assert.Equal(new UtcDay(Day), counters.Day);
             Assert.Equal(new OfferCount(0), counters.FailScreensThisSession);
             Assert.Equal(new AdCount(0), counters.RewardedAdsThisSession);
-            Assert.Equal(new AdCount(0), counters.RewardedAdsOnDay);
+            Assert.Equal(new DayAdCount(new UtcDay(Day), new AdCount(0)), counters.RewardedAdsOfDay);
         }
 
         [Fact]
@@ -51,7 +50,7 @@ namespace PuzzleCore.Tests.SharedClient
             PlayCounters late = Counted(fails: 3, ads: 2).Backgrounded(At(Day, 1_000)).Foregrounded(At(Day, 9_000));
 
             Assert.Equal(new GameSessionNumber(2), late.Session);
-            Assert.Equal(new AdCount(2), late.RewardedAdsOnDay);
+            Assert.Equal(new DayAdCount(new UtcDay(Day), new AdCount(2)), late.RewardedAdsOfDay);
             Assert.Equal(Option.None<UtcInstant>(), late.BackgroundSince);
             Assert.Equal(At(Day, 9_000), late.LastEventAt);
         }
@@ -124,7 +123,7 @@ namespace PuzzleCore.Tests.SharedClient
 
             Assert.Equal(new OfferCount(2), counters.FailScreensThisSession);
             Assert.Equal(new AdCount(0), counters.RewardedAdsThisSession);
-            Assert.Equal(new AdCount(0), counters.RewardedAdsOnDay);
+            Assert.Equal(new AdCount(0), counters.RewardedAdsOfDay.Ads);
             Assert.Equal(At(Day, 20), counters.LastEventAt);
         }
 
@@ -134,7 +133,7 @@ namespace PuzzleCore.Tests.SharedClient
             PlayCounters counters = PlayCounters.FirstLaunch(At(Day, 0)).RewardedAdWatched(At(Day, 10)).RewardedAdWatched(At(Day, 20));
 
             Assert.Equal(new AdCount(2), counters.RewardedAdsThisSession);
-            Assert.Equal(new AdCount(2), counters.RewardedAdsOnDay);
+            Assert.Equal(new DayAdCount(new UtcDay(Day), new AdCount(2)), counters.RewardedAdsOfDay);
             Assert.Equal(new OfferCount(0), counters.FailScreensThisSession);
             Assert.Equal(At(Day, 20), counters.LastEventAt);
         }
@@ -146,7 +145,10 @@ namespace PuzzleCore.Tests.SharedClient
 
             PlayCounters counted = away.RewardedAdWatched(At(Day, 200)).FailScreenShown(At(Day, 300));
 
+            Assert.Equal(Option.Some(At(Day, 100)), away.BackgroundSince);
+            Assert.Equal(At(Day, 100), away.LastEventAt);
             Assert.Equal(Option.Some(At(Day, 100)), counted.BackgroundSince);
+            Assert.Equal(At(Day, 300), counted.LastEventAt);
             Assert.Equal(new GameSessionNumber(2), counted.Foregrounded(At(Day, 100 + ThirtyMinutes)).Session);
         }
 
@@ -157,8 +159,7 @@ namespace PuzzleCore.Tests.SharedClient
 
             PlayCounters nextDay = lateNight.RewardedAdWatched(At(Day + 1, 0));
 
-            Assert.Equal(new UtcDay(Day + 1), nextDay.Day);
-            Assert.Equal(new AdCount(1), nextDay.RewardedAdsOnDay);
+            Assert.Equal(new DayAdCount(new UtcDay(Day + 1), new AdCount(1)), nextDay.RewardedAdsOfDay);
             Assert.Equal(new AdCount(3), nextDay.RewardedAdsThisSession);
             Assert.Equal(new OfferCount(2), nextDay.FailScreensThisSession);
             Assert.Equal(GameSessionNumber.First, nextDay.Session);
@@ -169,11 +170,12 @@ namespace PuzzleCore.Tests.SharedClient
         {
             PlayCounters counters = Counted(fails: 0, ads: 2);
 
-            Assert.Equal(new AdCount(0), counters.FailScreenShown(At(Day + 1, 5)).RewardedAdsOnDay);
-            Assert.Equal(new AdCount(0), counters.Backgrounded(At(Day + 1, 5)).RewardedAdsOnDay);
-            Assert.Equal(new AdCount(0), counters.Foregrounded(At(Day + 1, 5)).RewardedAdsOnDay);
-            Assert.Equal(new AdCount(0), counters.Launched(At(Day + 1, 5)).RewardedAdsOnDay);
-            Assert.Equal(new AdCount(2), counters.FailScreenShown(At(Day, 86_399)).RewardedAdsOnDay);
+            var nextDayStarted = new DayAdCount(new UtcDay(Day + 1), new AdCount(0));
+            Assert.Equal(nextDayStarted, counters.FailScreenShown(At(Day + 1, 5)).RewardedAdsOfDay);
+            Assert.Equal(nextDayStarted, counters.Backgrounded(At(Day + 1, 5)).RewardedAdsOfDay);
+            Assert.Equal(nextDayStarted, counters.Foregrounded(At(Day + 1, 5)).RewardedAdsOfDay);
+            Assert.Equal(nextDayStarted, counters.Launched(At(Day + 1, 5)).RewardedAdsOfDay);
+            Assert.Equal(new DayAdCount(new UtcDay(Day), new AdCount(2)), counters.FailScreenShown(At(Day, 86_399)).RewardedAdsOfDay);
         }
 
         [Fact]
@@ -183,19 +185,41 @@ namespace PuzzleCore.Tests.SharedClient
 
             PlayCounters earlier = counters.RewardedAdWatched(At(Day - 1, 500));
 
-            Assert.Equal(new UtcDay(Day - 1), earlier.Day);
-            Assert.Equal(new AdCount(1), earlier.RewardedAdsOnDay);
+            Assert.Equal(new DayAdCount(new UtcDay(Day - 1), new AdCount(1)), earlier.RewardedAdsOfDay);
             Assert.Equal(new AdCount(3), earlier.RewardedAdsThisSession);
         }
 
         [Fact]
-        public void The_ads_of_a_day_read_zero_on_any_day_not_counted()
+        public void A_days_ads_read_zero_on_any_other_day()
         {
-            PlayCounters counters = Counted(fails: 0, ads: 2);
+            var count = new DayAdCount(new UtcDay(Day), new AdCount(2));
 
-            Assert.Equal(new AdCount(2), counters.RewardedAdsOn(new UtcDay(Day)));
-            Assert.Equal(new AdCount(0), counters.RewardedAdsOn(new UtcDay(Day + 1)));
-            Assert.Equal(new AdCount(0), counters.RewardedAdsOn(new UtcDay(Day - 1)));
+            Assert.Equal(new AdCount(2), count.On(new UtcDay(Day)));
+            Assert.Equal(new AdCount(0), count.On(new UtcDay(Day + 1)));
+            Assert.Equal(new AdCount(0), count.On(new UtcDay(Day - 1)));
+            Assert.Equal(new UtcDay(Day), count.Day);
+            Assert.Equal("2 on UTC day 20000", count.ToString());
+            Assert.True(count == new DayAdCount(new UtcDay(Day), new AdCount(2)));
+            Assert.True(count != new DayAdCount(new UtcDay(Day + 1), new AdCount(2)));
+            Assert.True(count != new DayAdCount(new UtcDay(Day), new AdCount(3)));
+        }
+
+        [Fact]
+        public void A_short_time_away_keeps_the_days_ads_and_one_across_midnight_starts_the_next_days()
+        {
+            PlayCounters lateEvening = Counted(fails: 0, ads: 2).Backgrounded(At(Day, 85_800));
+
+            PlayCounters sameDay = Counted(fails: 0, ads: 2).Backgrounded(At(Day, 1_000)).Foregrounded(At(Day, 1_600));
+            PlayCounters pastMidnight = lateEvening.Foregrounded(At(Day + 1, 600));
+            PlayCounters launchedPastMidnight = lateEvening.Launched(At(Day + 1, 600));
+
+            Assert.Equal(GameSessionNumber.First, sameDay.Session);
+            Assert.Equal(new DayAdCount(new UtcDay(Day), new AdCount(2)), sameDay.RewardedAdsOfDay);
+            Assert.Equal(GameSessionNumber.First, pastMidnight.Session);
+            Assert.Equal(new AdCount(2), pastMidnight.RewardedAdsThisSession);
+            Assert.Equal(new DayAdCount(new UtcDay(Day + 1), new AdCount(0)), pastMidnight.RewardedAdsOfDay);
+            Assert.Equal(GameSessionNumber.First, launchedPastMidnight.Session);
+            Assert.Equal(new DayAdCount(new UtcDay(Day + 1), new AdCount(0)), launchedPastMidnight.RewardedAdsOfDay);
         }
 
         [Fact]
@@ -222,7 +246,7 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.True(Cap(thirdSession, At(Day, 12_000)).AllowsOneMore);
 
             PlayCounters fifthAdOfTheDay = Watched(thirdSession, ads: 1, from: 13_000);
-            Assert.Equal(new AdCount(RewardedAdCapState.PerUtcDay), fifthAdOfTheDay.RewardedAdsOnDay);
+            Assert.Equal(new AdCount(RewardedAdCapState.PerUtcDay), fifthAdOfTheDay.RewardedAdsOfDay.Ads);
             Assert.False(Cap(fifthAdOfTheDay, At(Day, 14_000)).AllowsOneMore);
             Assert.False(Cap(NewSession(fifthAdOfTheDay, at: 20_000), At(Day, 25_000)).AllowsOneMore);
             Assert.True(Cap(fifthAdOfTheDay, At(Day + 1, 0)).AllowsOneMore);
@@ -231,7 +255,9 @@ namespace PuzzleCore.Tests.SharedClient
         [Fact]
         public void Restored_counts_are_the_counts_that_were_saved()
         {
-            PlayCounters saved = Counted(fails: 3, ads: 2).Backgrounded(At(Day, 4_000));
+            PlayCounters saved = Watched(NewSession(Counted(fails: 3, ads: 2), at: 1_000), ads: 1, from: 5_000).Backgrounded(At(Day, 6_000));
+            Assert.Equal(new AdCount(1), saved.RewardedAdsThisSession);
+            Assert.Equal(new AdCount(3), saved.RewardedAdsOfDay.Ads);
 
             PlayCounters restored = PlayCounters.Restore(
                 session: saved.Session,
@@ -239,10 +265,10 @@ namespace PuzzleCore.Tests.SharedClient
                 lastEventAt: saved.LastEventAt,
                 failScreensThisSession: saved.FailScreensThisSession,
                 rewardedAdsThisSession: saved.RewardedAdsThisSession,
-                rewardedAdsOnDay: saved.RewardedAdsOnDay);
+                rewardedAdsOfDay: saved.RewardedAdsOfDay);
 
             AssertSame(saved, restored);
-            AssertSame(saved.Launched(At(Day, 4_100)), restored.Launched(At(Day, 4_100)));
+            AssertSame(saved.Launched(At(Day, 6_100)), restored.Launched(At(Day, 6_100)));
             AssertSame(saved.Launched(At(Day + 1, 0)), restored.Launched(At(Day + 1, 0)));
         }
 
@@ -299,7 +325,7 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Equal(expected.LastEventAt, actual.LastEventAt);
             Assert.Equal(expected.FailScreensThisSession, actual.FailScreensThisSession);
             Assert.Equal(expected.RewardedAdsThisSession, actual.RewardedAdsThisSession);
-            Assert.Equal(expected.RewardedAdsOnDay, actual.RewardedAdsOnDay);
+            Assert.Equal(expected.RewardedAdsOfDay, actual.RewardedAdsOfDay);
         }
     }
 }
