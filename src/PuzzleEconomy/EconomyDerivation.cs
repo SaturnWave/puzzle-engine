@@ -29,7 +29,7 @@ namespace PuzzleEconomy
     /// <see cref="InterstitialsKeptPerMille"/> of those with no limit, for the population. The limit spares the players who
     /// choose rewarded ads; the test keeps the interstitials it costs small.</item>
     /// <item>Lives: the starting maximum and refill if they pass, otherwise the passing variant nearest them: a block (no
-    /// life left at a new level) on at most <see cref="BlockedDaysMixPerMille"/> of the population's active days and
+    /// life left at a new level) on at most <see cref="BlockedDaysMixPerMille"/> of the population's campaign days and
     /// <see cref="BlockedDaysProfilePerMille"/> of any profile's. Lives pace a run of fails, and should not stop a day's play.</item>
     /// <item>Insight charges: the starting rules if they pass, otherwise the passing variant nearest them: a wanted peek
     /// finds a charge at least <see cref="PeekFoundPerMille"/> of the time, and at most <see cref="PeekedWinsPerMille"/> of
@@ -40,9 +40,11 @@ namespace PuzzleEconomy
     /// <see cref="StarterMostDays"/> campaign days of the regular profile's earned gold; a multiple of 50 and at least the design's 600.</item>
     /// <item>A skin: about <see cref="SkinDays"/> campaign days of a non-paying regular player's gold left after its rescues, rounded
     /// to a multiple of 50, at least <see cref="SkinLeast"/>.</item>
-    /// <item>Caps that bind: every cap that held something back on at least <see cref="BindsPerMille"/> of a profile's
-    /// active days, with how often.</item>
+    /// <item>Caps that bind: every cap that held something back at least <see cref="BindsPerMille"/> times in 1,000 of a
+    /// profile's campaign days, with how often.</item>
     /// </list>
+    /// Blocks, fail screens and interstitials happen only on campaign days (an active day with a campaign attempt), so the
+    /// tests count those days: a player's days after the campaign, with the daily alone, would only thin the shares.
     /// </summary>
     public static class EconomyDerivation
     {
@@ -134,20 +136,20 @@ namespace PuzzleEconomy
             var results = Enumerable.Range(1, NoLimit)
                 .Select(ads => (Ads: ads, Result: EconomySim.Run(inputs.With(inputs.Settings with { RewardedAdDayLimit = new RewardedAdDayLimit(ads) }), run)))
                 .ToList();
-            long unlimited = results[NoLimit - 1].Result.MixPerActiveDayThousandths(Metric.Interstitials);
+            long unlimited = results[NoLimit - 1].Result.MixPerCampaignDayThousandths(Metric.Interstitials);
             var rows = results.Select(variant =>
             {
-                long shown = variant.Result.MixPerActiveDayThousandths(Metric.Interstitials);
+                long shown = variant.Result.MixPerCampaignDayThousandths(Metric.Interstitials);
                 bool passes = shown * PerMille.Whole >= unlimited * InterstitialsKeptPerMille;
                 string figures = string.Concat(
-                    "interstitials per active day ", Thousandths(shown), " (", Number((int)PerMilleOf(shown, unlimited)), "‰ of no limit); days cut ",
-                    string.Join(", ", variant.Result.Profiles.Select(profile => profile.Profile.Name + " " + Number((int)profile.ShareOf(Metric.DaysCutByRewardedAdLimit, Metric.ActiveDays)) + "‰")));
+                    "interstitials per campaign day ", Thousandths(shown), " (", Number((int)PerMilleOf(shown, unlimited)), "‰ of no limit); campaign days cut ",
+                    string.Join(", ", variant.Result.Profiles.Select(profile => profile.Profile.Name + " " + Number((int)profile.ShareOf(Metric.DaysCutByRewardedAdLimit, Metric.CampaignDays)) + "‰")));
                 return new SweepRow(variant.Ads == NoLimit ? "N = 6 (no limit)" : "N = " + Number(variant.Ads), passes, figures);
             }).ToList();
-            int chosen = results.First(variant => variant.Result.MixPerActiveDayThousandths(Metric.Interstitials) * PerMille.Whole >= unlimited * InterstitialsKeptPerMille).Ads;
+            int chosen = results.First(variant => variant.Result.MixPerCampaignDayThousandths(Metric.Interstitials) * PerMille.Whole >= unlimited * InterstitialsKeptPerMille).Ads;
             return new Sweep(
                 "rewarded-ad day limit N",
-                "the smallest N whose interstitials per active day, for the population mix, stay at least " + Number(InterstitialsKeptPerMille) + "‰ of those with no limit",
+                "the smallest N whose interstitials per campaign day, for the population mix, stay at least " + Number(InterstitialsKeptPerMille) + "‰ of those with no limit",
                 ReadOnlyArray.CopyOf(rows),
                 chosen >= NoLimit ? "no limit binds (N = 6 or more)" : Number(chosen));
         }
@@ -161,14 +163,14 @@ namespace PuzzleEconomy
             {
                 var lives = new LivesRules(max, Duration.FromMinutes(minutes), start.StartWhenWon, start.LifeAdsPerDay);
                 EconomyResult result = EconomySim.Run(inputs.With(inputs.Settings with { Lives = lives }), run);
-                long mix = result.MixShareOf(Metric.BlockedDays, Metric.ActiveDays);
-                long worst = result.Profiles.Max(profile => profile.ShareOf(Metric.BlockedDays, Metric.ActiveDays));
+                long mix = result.MixShareOf(Metric.BlockedDays, Metric.CampaignDays);
+                long worst = result.Profiles.Max(profile => profile.ShareOf(Metric.BlockedDays, Metric.CampaignDays));
                 bool passes = mix <= BlockedDaysMixPerMille && worst <= BlockedDaysProfilePerMille;
                 string figures = string.Concat(
-                    "blocked days ", Number((int)mix), "‰ (", string.Join(", ", result.Profiles.Select(profile =>
-                        profile.Profile.Name + " " + Number((int)profile.ShareOf(Metric.BlockedDays, Metric.ActiveDays)) + "‰")),
-                    "); attempts lost per active day ", Thousandths(result.MixPerActiveDayThousandths(Metric.AttemptsLostToBlocks)),
-                    "; life ads per active day ", Thousandths(result.MixPerActiveDayThousandths(Metric.LifeAds)));
+                    "blocked campaign days ", Number((int)mix), "‰ (", string.Join(", ", result.Profiles.Select(profile =>
+                        profile.Profile.Name + " " + Number((int)profile.ShareOf(Metric.BlockedDays, Metric.CampaignDays)) + "‰")),
+                    "); attempts lost per campaign day ", Thousandths(result.MixPerCampaignDayThousandths(Metric.AttemptsLostToBlocks)),
+                    "; life ads per campaign day ", Thousandths(result.MixPerCampaignDayThousandths(Metric.LifeAds)));
                 rows.Add((max, minutes, passes, figures));
             }
 
@@ -183,7 +185,7 @@ namespace PuzzleEconomy
             return new Sweep(
                 "lives",
                 "the starting maximum and refill if they pass, else the passing variant nearest them: blocked days at most "
-                + Number(BlockedDaysMixPerMille) + "‰ of the population's active days and " + Number(BlockedDaysProfilePerMille) + "‰ of any profile's",
+                + Number(BlockedDaysMixPerMille) + "‰ of the population's campaign days and " + Number(BlockedDaysProfilePerMille) + "‰ of any profile's",
                 ReadOnlyArray.CopyOf(rows.Select(row => new SweepRow(Number(row.Max) + " lives, " + Number(row.Minutes) + " min", row.Passes, row.Figures))),
                 chosen);
         }
@@ -299,14 +301,14 @@ namespace PuzzleEconomy
                 (Metric.SkippedFirstThreeDays, "the first 72 hours (interstitials)"),
             };
             IEnumerable<string> binding = caps
-                .Select(cap => (cap.Name, Per: result.Profiles.Select(profile => (profile.Profile.Name, Value: profile.PerActiveDayThousandths(cap.Metric))).ToList()))
+                .Select(cap => (cap.Name, Per: result.Profiles.Select(profile => (profile.Profile.Name, Value: profile.PerCampaignDayThousandths(cap.Metric))).ToList()))
                 .Where(cap => cap.Per.Any(profile => profile.Value >= BindsPerMille))
-                .Select(cap => cap.Name + " (held back per active day: " + string.Join(", ", cap.Per.Select(profile => profile.Name + " " + Thousandths(profile.Value))) + ")");
+                .Select(cap => cap.Name + " (held back per campaign day: " + string.Join(", ", cap.Per.Select(profile => profile.Name + " " + Thousandths(profile.Value))) + ")");
             string value = string.Join("; ", binding);
             return new DerivedNumber(
                 "caps that bind",
                 value.Length == 0 ? "none" : value,
-                "a cap binds when it held something back at least " + Number(BindsPerMille) + " times in 1,000 active days of some profile");
+                "a cap binds when it held something back at least " + Number(BindsPerMille) + " times in 1,000 campaign days of some profile");
         }
 
         private static string Days(long gold, long earnedThousandths) => earnedThousandths == 0 ? "-" : Thousandths(gold * PerMille.Whole * PerMille.Whole / earnedThousandths);

@@ -130,6 +130,27 @@ namespace PuzzleCore.Tests.Economy
         }
 
         [Fact]
+        public void The_lives_test_and_the_binding_caps_count_campaign_days_not_the_days_after_the_campaign()
+        {
+            // Day 0: levels 1-20 won, levels 21-25 each lose a life on a first attempt and win the retry; the fifth fail shows
+            // no screen (4 a session); level 26 meets no life and the day ends blocked. Day 1 wins level 26, the last. Days 2-9
+            // play nothing more. One blocked day in two campaign days: 500‰, against 100‰ of the ten active days.
+            EconomyInputs inputs = Inputs(Campaign(26, 20, Runs()), WinningGreybox, null, Profile(WinningGreybox, play: Habits(attempts: 40), estimates: RetriesWin));
+            var run = new EconomyRun(1, 10, TestSeed, FirstDay, 1);
+
+            Derivation derivation = EconomyDerivation.Run(inputs, run, run);
+            SweepRow startingLives = derivation.Sweeps[1].Rows.Single(row => row.Variant == "5 lives, 30 min");
+
+            Assert.False(startingLives.Passes);
+            Assert.StartsWith("blocked campaign days 500‰ (regular 500‰)", startingLives.Figures, StringComparison.Ordinal);
+            Assert.Equal("6 lives, one back every 30 minutes", derivation.Numbers.Single(number => number.Name == "lives: maximum and refill").Value);
+            Assert.Contains(
+                "4 fail screens a game session (held back per campaign day: regular 0.50)",
+                derivation.Numbers.Single(number => number.Name == "caps that bind").Value,
+                StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void The_derivation_needs_the_reference_profile()
         {
             EconomyInputs inputs = Inputs(Campaign(30, 30, AlwaysWins), WinningGreybox, null, Profile(WinningGreybox, name: "casual"));

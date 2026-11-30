@@ -235,6 +235,10 @@ namespace PuzzleEconomy
         public long MixPerActiveDayThousandths(Metric metric) =>
             Profiles.Sum(profile => checked(profile.PerActiveDayThousandths(metric) * profile.Profile.Share.Value)) / PerMille.Whole;
 
+        /// <summary>The population's metric per campaign day, in thousandths: each profile's weighted by its share, rounded down.</summary>
+        public long MixPerCampaignDayThousandths(Metric metric) =>
+            Profiles.Sum(profile => checked(profile.PerCampaignDayThousandths(metric) * profile.Profile.Share.Value)) / PerMille.Whole;
+
         /// <summary>The population's share of a part metric over a whole metric, per mille: each profile's share weighted by the profile's.</summary>
         public long MixShareOf(Metric part, Metric whole) =>
             Profiles.Sum(profile => checked(profile.ShareOf(part, whole) * profile.Profile.Share.Value)) / PerMille.Whole;

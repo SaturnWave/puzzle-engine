@@ -13,7 +13,7 @@ namespace PuzzleEconomy
     {
         public const string BaseHeader = "profile,metric,total,per_active_day_thousandths,per_player_thousandths";
 
-        /// <summary>The headline figures of each profile, per active day, from a run.</summary>
+        /// <summary>The headline figures of each profile per campaign day, the only days they happen on.</summary>
         private static readonly (Metric Metric, string Name)[] Headline =
         {
             (Metric.Attempts, "attempts"),
@@ -25,7 +25,7 @@ namespace PuzzleEconomy
             (Metric.LifeAds, "life ads"),
             (Metric.Interstitials, "interstitials"),
             (Metric.Peeks, "peeks"),
-            (Metric.DailySolved, "dailies solved"),
+            (Metric.Blocks, "blocks"),
         };
 
         public static string Text(EconomyInputs inputs, Derivation derivation)
@@ -45,9 +45,11 @@ namespace PuzzleEconomy
             foreach (ProfileResult profile in result.Profiles)
             {
                 Line(text, string.Concat(
-                    "  ", profile.Profile.Name, " per active day: ",
-                    string.Join(", ", Headline.Select(figure => figure.Name + " " + Thousandths(profile.PerActiveDayThousandths(figure.Metric)))),
-                    "; active days ", Number(profile.Total(Metric.ActiveDays) / profile.Players),
+                    "  ", profile.Profile.Name, " per campaign day: ",
+                    string.Join(", ", Headline.Select(figure => figure.Name + " " + Thousandths(profile.PerCampaignDayThousandths(figure.Metric)))),
+                    "; dailies solved per active day ", Thousandths(profile.PerActiveDayThousandths(Metric.DailySolved)),
+                    "; campaign days ", Number(profile.Total(Metric.CampaignDays) / profile.Players),
+                    " and active days ", Number(profile.Total(Metric.ActiveDays) / profile.Players),
                     " a player; level reached ", Number(profile.Total(Metric.EndLevel) / profile.Players),
                     "; gold held at the end ", Number(profile.Total(Metric.EndGold) / profile.Players),
                     "; spend ", Number(profile.Total(Metric.Spend) / profile.Players), " minor units a player"));
