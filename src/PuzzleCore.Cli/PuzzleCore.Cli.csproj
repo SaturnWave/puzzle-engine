@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Command line: demo (text renderer), replay, validate, gen, sim and rungs; later bench. -->
+  <!-- Command line: demo (text renderer), replay, validate, gen, sim, rungs, bench, greybox, odds and econ. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>PuzzleCore.Cli</RootNamespace>
@@ -10,6 +10,7 @@
     <ProjectReference Include="..\PuzzleCore.Jam\PuzzleCore.Jam.csproj" />
     <ProjectReference Include="..\PuzzleCore.Validation\PuzzleCore.Validation.csproj" />
     <ProjectReference Include="..\PuzzleCore.Gen\PuzzleCore.Gen.csproj" />
+    <ProjectReference Include="..\PuzzleEconomy\PuzzleEconomy.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- validate knows the golden 6×6 board by the ids its golden records name, and the campaign pack (P7). -->

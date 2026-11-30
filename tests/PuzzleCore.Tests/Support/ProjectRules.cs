@@ -24,7 +24,12 @@ namespace PuzzleCore.Tests.Support
                 ["PuzzleClient"] = new[] { "PuzzleCore", "PuzzleMeta" },
                 ["Shared.Client"] = new[] { "PuzzleCore", "PuzzleMeta", "PuzzleClient" },
                 ["PuzzleCore.Gen"] = new[] { "PuzzleCore", "PuzzleCore.Jam", "PuzzleCore.Bot" },
-                ["PuzzleCore.Cli"] = new[] { "PuzzleCore", "PuzzleCore.Jam", "PuzzleCore.Bot", "PuzzleCore.Validation", "PuzzleCore.Gen" },
+                ["PuzzleEconomy"] = new[] { "PuzzleCore", "PuzzleMeta", "PuzzleClient", "Shared.Client" },
+                ["PuzzleCore.Cli"] = new[]
+                {
+                    "PuzzleCore", "PuzzleCore.Jam", "PuzzleCore.Bot", "PuzzleCore.Validation", "PuzzleCore.Gen",
+                    "PuzzleMeta", "PuzzleClient", "Shared.Client", "PuzzleEconomy",
+                },
             };
 
         /// <summary>The compiled file of each project.</summary>

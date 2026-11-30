@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\src\PuzzleClient\PuzzleClient.csproj" />
     <ProjectReference Include="..\..\src\Shared.Client\Shared.Client.csproj" />
     <ProjectReference Include="..\..\src\PuzzleCore.Gen\PuzzleCore.Gen.csproj" />
+    <ProjectReference Include="..\..\src\PuzzleEconomy\PuzzleEconomy.csproj" />
     <ProjectReference Include="..\..\src\PuzzleCore.Cli\PuzzleCore.Cli.csproj" />
   </ItemGroup>
 </Project>

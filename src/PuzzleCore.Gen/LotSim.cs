@@ -294,7 +294,7 @@ namespace PuzzleCore.Gen
         /// One run played to its end with the policy given, which keeps what it reads and guesses (so every run needs a new
         /// one); on a Jam level the run ends Won or SlotsFull, and any other end is an engine fault.
         /// </summary>
-        private static BotRun<LotState, Exit, ExitRejection> Played(PackId pack, LevelIndex slot, BuiltLevel built, BotProfile profile, int run, LotBotPolicy policy)
+        internal static BotRun<LotState, Exit, ExitRejection> Played(PackId pack, LevelIndex slot, BuiltLevel built, BotProfile profile, int run, LotBotPolicy policy)
         {
             LotLevel level = built.Level;
             BotRun<LotState, Exit, ExitRejection> played = BotRunner.Run(
@@ -341,7 +341,7 @@ namespace PuzzleCore.Gen
         /// index; afterwards the lowest index's fault is thrown, with how many others there were, so the report does not
         /// depend on the number of workers or on timing.
         /// </summary>
-        private static void InParallel(int count, WorkerCount workers, Action<int> body)
+        internal static void InParallel(int count, WorkerCount workers, Action<int> body)
         {
             var faults = new InvalidOperationException?[count];
             Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = workers.Value }, index =>

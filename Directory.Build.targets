@@ -24,7 +24,8 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleClient'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleMeta</PuzzleAllowedProjectReferences></PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Shared.Client'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleMeta;PuzzleClient</PuzzleAllowedProjectReferences></PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Gen'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam;PuzzleCore.Bot</PuzzleAllowedProjectReferences></PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Cli'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam;PuzzleCore.Bot;PuzzleCore.Validation;PuzzleCore.Gen</PuzzleAllowedProjectReferences></PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleEconomy'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleMeta;PuzzleClient;Shared.Client</PuzzleAllowedProjectReferences></PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PuzzleCore.Cli'"><PuzzleLayeringKnown>true</PuzzleLayeringKnown><PuzzleAllowedProjectReferences>PuzzleCore;PuzzleCore.Jam;PuzzleCore.Bot;PuzzleCore.Validation;PuzzleCore.Gen;PuzzleMeta;PuzzleClient;Shared.Client;PuzzleEconomy</PuzzleAllowedProjectReferences></PropertyGroup>
 
   <Target Name="PuzzleGuardProjectRules" BeforeTargets="CoreCompile">
     <ItemGroup>

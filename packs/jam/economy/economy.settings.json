@@ -1,0 +1,47 @@
+{
+  "format": "pc-econ-settings",
+  "formatVersion": 1,
+  "data": {
+    "campaign": "campaign-jam.odds.csv",
+    "greybox": [ "greybox-jam-1-a.odds.csv", "greybox-jam-1-b.odds.csv" ],
+    "firstCoupleLevel": 12,
+    "profiles": "economy.profiles.json"
+  },
+  "run": {
+    "playersPerProfile": 1000,
+    "days": 365,
+    "sweepPlayersPerProfile": 500,
+    "sweepDays": 90,
+    "seed": "20261130",
+    "firstUtcDay": 20454
+  },
+  "rewards": {
+    "plainWin": 10,
+    "coveredWin": 20,
+    "perStar": 5,
+    "dailyLot": 30,
+    "streak": [
+      { "days": 7, "gold": 100 },
+      { "days": 30, "gold": 300 },
+      { "days": 100, "gold": 1000 },
+      { "days": 365, "gold": 3650 }
+    ]
+  },
+  "prices": { "spare": 150, "rewind": 50, "skin": 1000 },
+  "lives": { "max": 5, "refillMinutes": 30, "startWhenWon": 20, "lifeAdsPerDay": 3 },
+  "insight": { "whenTaught": 3, "coveredWinsPerCharge": 3, "perDailySolved": 1, "max": 3, "taughtAtLevel": 27 },
+  "onboarding": { "failOfferFrom": 12, "freeSparesFrom": 5, "freeSparesTo": 11, "freeSpares": 2, "endsWhenWon": 20, "dailyOpensWhenWon": 20 },
+  "rewardedAdDayLimit": 3,
+  "products": {
+    "currency": "USD",
+    "goldPacks": [
+      { "product": "gold-pack-1", "gold": 600, "price": 199 },
+      { "product": "gold-pack-2", "gold": 1700, "price": 499 },
+      { "product": "gold-pack-3", "gold": 3600, "price": 999 },
+      { "product": "gold-pack-4", "gold": 7800, "price": 1999 }
+    ],
+    "starterPack": { "gold": 600, "price": 199 },
+    "removeAds": 499,
+    "skinsForGold": 8
+  }
+}

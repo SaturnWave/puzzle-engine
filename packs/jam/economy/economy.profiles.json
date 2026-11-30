@@ -1,0 +1,103 @@
+{
+  "format": "pc-econ-profiles",
+  "formatVersion": 1,
+  "profiles": [
+    {
+      "name": "casual",
+      "share": 450,
+      "skill": {
+        "basis": "bots",
+        "bot": "Planner1",
+        "plain": { "firstWin": 438, "retryWin": 438, "threeStars": 43, "twoStars": 331, "nearMiss": 701, "rewindWinnable": 992 },
+        "covered": { "firstWin": 422, "retryWin": 422, "threeStars": 37, "twoStars": 335, "nearMiss": 706, "rewindWinnable": 644 }
+      },
+      "estimates": { "winAfterSpare": 800, "winAfterRewind": 500, "retryWinFloor": 150, "failLeftByPeek": 700 },
+      "play": {
+        "activeDays": 600,
+        "sessionsPerDay": [ 400, 400, 200 ],
+        "attemptsPerSession": [ 0, 150, 250, 300, 200, 100 ],
+        "quitAfterFail": 250,
+        "plainAttemptSeconds": 75,
+        "coveredAttemptSeconds": 110
+      },
+      "offers": { "ad": 600, "spare": 500, "rewind": 400 },
+      "meta": { "daily": 400, "dailyTries": 3, "lifeAd": 500, "peekOnRetry": 500, "skin": 200, "skinReserve": 300 },
+      "spending": { "purchasing": "none" }
+    },
+    {
+      "name": "regular",
+      "share": 400,
+      "skill": {
+        "basis": "bots",
+        "bot": "Planner3",
+        "plain": { "firstWin": 852, "retryWin": 852, "threeStars": 1, "twoStars": 161, "nearMiss": 872, "rewindWinnable": 959 },
+        "covered": { "firstWin": 835, "retryWin": 835, "threeStars": 2, "twoStars": 164, "nearMiss": 872, "rewindWinnable": 599 }
+      },
+      "estimates": { "winAfterSpare": 900, "winAfterRewind": 650, "retryWinFloor": 150, "failLeftByPeek": 600 },
+      "play": {
+        "activeDays": 800,
+        "sessionsPerDay": [ 100, 300, 400, 200 ],
+        "attemptsPerSession": [ 0, 0, 100, 250, 300, 200, 100, 50 ],
+        "quitAfterFail": 150,
+        "plainAttemptSeconds": 70,
+        "coveredAttemptSeconds": 100
+      },
+      "offers": { "ad": 500, "spare": 600, "rewind": 400 },
+      "meta": { "daily": 750, "dailyTries": 3, "lifeAd": 400, "peekOnRetry": 400, "skin": 300, "skinReserve": 300 },
+      "spending": { "purchasing": "none" }
+    },
+    {
+      "name": "binge",
+      "share": 120,
+      "skill": {
+        "basis": "bots",
+        "bot": "Planner3",
+        "plain": { "firstWin": 852, "retryWin": 852, "threeStars": 1, "twoStars": 161, "nearMiss": 872, "rewindWinnable": 959 },
+        "covered": { "firstWin": 835, "retryWin": 835, "threeStars": 2, "twoStars": 164, "nearMiss": 872, "rewindWinnable": 599 }
+      },
+      "estimates": { "winAfterSpare": 900, "winAfterRewind": 650, "retryWinFloor": 150, "failLeftByPeek": 600 },
+      "play": {
+        "activeDays": 900,
+        "sessionsPerDay": [ 300, 500, 200 ],
+        "attemptsPerSession": [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 100, 100, 100, 100, 100, 100, 100, 100, 50, 50 ],
+        "quitAfterFail": 50,
+        "plainAttemptSeconds": 65,
+        "coveredAttemptSeconds": 95
+      },
+      "offers": { "ad": 700, "spare": 700, "rewind": 500 },
+      "meta": { "daily": 900, "dailyTries": 5, "lifeAd": 600, "peekOnRetry": 400, "skin": 400, "skinReserve": 500 },
+      "spending": { "purchasing": "none" }
+    },
+    {
+      "name": "payer",
+      "share": 30,
+      "skill": {
+        "basis": "bots",
+        "bot": "Planner3",
+        "plain": { "firstWin": 852, "retryWin": 852, "threeStars": 1, "twoStars": 161, "nearMiss": 872, "rewindWinnable": 959 },
+        "covered": { "firstWin": 835, "retryWin": 835, "threeStars": 2, "twoStars": 164, "nearMiss": 872, "rewindWinnable": 599 }
+      },
+      "estimates": { "winAfterSpare": 900, "winAfterRewind": 650, "retryWinFloor": 150, "failLeftByPeek": 600 },
+      "play": {
+        "activeDays": 850,
+        "sessionsPerDay": [ 100, 300, 400, 200 ],
+        "attemptsPerSession": [ 0, 0, 100, 250, 300, 200, 100, 50 ],
+        "quitAfterFail": 100,
+        "plainAttemptSeconds": 70,
+        "coveredAttemptSeconds": 100
+      },
+      "offers": { "ad": 300, "spare": 800, "rewind": 600 },
+      "meta": { "daily": 800, "dailyTries": 3, "lifeAd": 300, "peekOnRetry": 400, "skin": 500, "skinReserve": 300 },
+      "spending": {
+        "purchasing": "payer",
+        "starter": 500,
+        "topUp": 400,
+        "topUpBelow": 150,
+        "pack": 0,
+        "purchasesPer30Days": 3,
+        "removeAds": 100,
+        "removeAdsAfterInterstitials": 20
+      }
+    }
+  ]
+}

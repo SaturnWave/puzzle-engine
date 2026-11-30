@@ -375,17 +375,19 @@ namespace PuzzleCore.Tests.Guards
             Assert.True(violations.Count == 0, Report(assemblyName + " breaks the determinism rules", violations));
         }
 
-        [Fact]
-        public void The_offline_writer_builds_its_text_without_culture_dependent_members()
+        [Theory]
+        [InlineData("PuzzleCore.Gen")]
+        [InlineData("PuzzleEconomy")]
+        public void The_offline_tools_build_their_text_without_culture_dependent_members(string assemblyName)
         {
-            // Gen's files (the grading report, and the presentation file that P7 pins) are compared byte for byte, so
-            // the member bans apply to it as well; every platform type stays allowed, files and the clock included.
-            const string Gen = "PuzzleCore.Gen";
-            using var inspection = new AssemblyInspection(Path.Combine(AppContext.BaseDirectory, ProjectRules.AssemblyFileName(Gen)));
+            // Gen's files (the grading report, and the presentation file that P7 pins) are compared byte for byte, and
+            // the economy simulator's numbers must be the same on every machine (P14), so the member bans apply to both;
+            // every platform type stays allowed, files and the clock included.
+            using var inspection = new AssemblyInspection(Path.Combine(AppContext.BaseDirectory, ProjectRules.AssemblyFileName(assemblyName)));
 
             IReadOnlyList<Violation> violations = inspection.ApiPolicyViolations(MemberBansPolicy.Default);
 
-            Assert.True(violations.Count == 0, Report(Gen + " breaks the determinism rules", violations));
+            Assert.True(violations.Count == 0, Report(assemblyName + " breaks the determinism rules", violations));
         }
 
         [Theory]

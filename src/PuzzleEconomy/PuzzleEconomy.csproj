@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline tooling, never shipped in the app: the economy simulator (P14 item 3). It plays simulated players' days
+       through the games' own rules: the fail offer (PuzzleCore), the money types (PuzzleMeta), the interstitial and
+       Remove Ads rules (PuzzleClient) and the game-session and UTC-day counters (Shared.Client). Integers only, seeded
+       PCG32 streams only. The CLI's econ command calls it; tests reach it directly. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>PuzzleEconomy</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\PuzzleCore\PuzzleCore.csproj" />
+    <ProjectReference Include="..\PuzzleMeta\PuzzleMeta.csproj" />
+    <ProjectReference Include="..\PuzzleClient\PuzzleClient.csproj" />
+    <ProjectReference Include="..\Shared.Client\Shared.Client.csproj" />
+  </ItemGroup>
+</Project>
