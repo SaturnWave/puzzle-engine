@@ -101,6 +101,8 @@ namespace PuzzleEconomy
 
         private PlayCounters Counters => _counters.TryGet(out PlayCounters? counters) ? counters : throw new InvalidOperationException("The app has not launched yet.");
 
+        private UtcInstant FirstLaunch => _firstLaunch.TryGet(out UtcInstant firstLaunch) ? firstLaunch : throw new InvalidOperationException("The app has not launched yet.");
+
         /// <summary>Plays the days, from the first, and returns the counts with the gold and the level held at the end.</summary>
         public PlayerTally Play(int days)
         {
@@ -486,7 +488,7 @@ namespace PuzzleEconomy
             _winsSinceInterstitial++;
             var caps = new InterstitialCapState(
                 SinceAccountCreated: Option.None<Duration>(),
-                SinceFirstLaunch: Since(_firstLaunch.TryGet(out UtcInstant firstLaunch) ? firstLaunch : throw new InvalidOperationException("A level was won before the app launched.")),
+                SinceFirstLaunch: Since(FirstLaunch),
                 LastInterstitial: _lastInterstitial.TryGet(out UtcInstant last)
                     ? Option.Some(new SinceLastInterstitial(Since(last), new WonLevelCount(_winsSinceInterstitial)))
                     : Option.None<SinceLastInterstitial>(),
