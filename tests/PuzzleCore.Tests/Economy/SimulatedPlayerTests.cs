@@ -541,6 +541,20 @@ namespace PuzzleCore.Tests.Economy
         }
 
         [Fact]
+        public void A_payer_low_on_gold_tops_up_only_after_wanting_a_rescue_it_could_not_pay()
+        {
+            // The payer would top up below 1,000 gold, and holds less all three days, but wins every level: it never wants a
+            // rescue it cannot pay, so it never runs out, and buys nothing.
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(40, 40, AlwaysWins), WinningGreybox, null,
+                    Profile(WinningGreybox, play: Habits(attempts: 4), spending: Payer(topUp: PerMille.Whole, topUpBelow: 1000, purchasesPer30Days: 3))),
+                days: 3);
+
+            Assert.Equal(300, days.Total(Metric.EndGold));
+            Assert.Equal(0, days.Total(Metric.GoldPacks));
+        }
+
+        [Fact]
         public void The_starter_pack_appears_at_the_first_shop_visit_once_level_20_is_won()
         {
             // The campaign is levels 1-20, all won in the first session; the second session's shop visit sells the starter pack.
