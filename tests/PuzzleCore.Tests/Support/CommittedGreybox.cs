@@ -10,9 +10,10 @@ namespace PuzzleCore.Tests.Support
 {
     /// <summary>
     /// The greybox build (P12, Q88) the repository holds in packs/jam/greybox: its plan, both forms' pack and presentation
-    /// files and the build's report, written by "greybox greybox-jam-1 &lt;outDir&gt; --plan
-    /// packs/jam/greybox/greybox-jam.plan.json". The build the plan makes now is built once per test run, as are its forms.
-    /// A file that does not read, or a plan that no longer builds both forms, is a broken repository, so that throws.
+    /// files and the build's two reports. "greybox greybox-jam-1 &lt;outDir&gt; --plan packs/jam/greybox/greybox-jam.plan.json"
+    /// writes them, with the forms' level texts, grading reports and build reports, which are not committed. The build the
+    /// plan makes now is built once per test run, as are its graded forms. A file that does not read, or a plan that no
+    /// longer fits the build, is a broken repository, so that throws.
     /// </summary>
     internal static class CommittedGreybox
     {
@@ -28,18 +29,18 @@ namespace PuzzleCore.Tests.Support
         private static readonly Lazy<GreyboxBuild> BuildValue = new(() => LotGreybox.Build(Pack, Plan, WorkerCount.EveryProcessor) switch
         {
             GreyboxResult.Built built => built.Build,
-            GreyboxResult.Incomplete incomplete => throw new InvalidOperationException(string.Concat(
-                PlanPath, " no longer builds both forms: warm-up slots left out [",
-                string.Join(",", incomplete.WarmUpRejected.Select(rejected => rejected.Slot.ToString())), "], couples short [",
-                string.Join(",", incomplete.Couples.Select(couple => couple.Couple.ToString(CultureInfo.InvariantCulture))), "]")),
+            GreyboxResult.Misfit misfit => throw new InvalidOperationException(string.Concat(
+                PlanPath, " no longer fits its build: warm-up slots left out [",
+                string.Join(",", misfit.WarmUpRejected.Select(rejected => rejected.Slot.ToString())), "], couples that do not fit [",
+                string.Join(",", misfit.MisfitCouples.Select(couple => couple.Couple.ToString(CultureInfo.InvariantCulture))), "]")),
             _ => throw new InvalidOperationException("GreyboxResult is a closed set."),
         });
 
-        private static readonly Lazy<GradedLotPack> FormA = new(() => Build.Form(GreyboxForm.A));
+        private static readonly Lazy<GradedLotPack> FormA = new(() => Build.GradeForm(GreyboxForm.A));
 
-        private static readonly Lazy<GradedLotPack> FormB = new(() => Build.Form(GreyboxForm.B));
+        private static readonly Lazy<GradedLotPack> FormB = new(() => Build.GradeForm(GreyboxForm.B));
 
-        /// <summary>The build's pack id, which the candidates are built and measured under.</summary>
+        /// <summary>The build's pack id, which the candidates are built and measured under, and which the plan's slot counts fit.</summary>
         public static PackId Pack { get; } = PackId.Parse("greybox-jam-1").Or(default);
 
         public static GreyboxPlan Plan => GreyboxPlanValue.Value;
@@ -47,8 +48,8 @@ namespace PuzzleCore.Tests.Support
         /// <summary>The build the committed plan makes now.</summary>
         public static GreyboxBuild Build => BuildValue.Value;
 
-        /// <summary>The form as the build makes it now, graded.</summary>
-        public static GradedLotPack Form(GreyboxForm form) => form switch
+        /// <summary>The form as the build makes it now, graded once per test run.</summary>
+        public static GradedLotPack GradedForm(GreyboxForm form) => form switch
         {
             GreyboxForm.A => FormA.Value,
             GreyboxForm.B => FormB.Value,

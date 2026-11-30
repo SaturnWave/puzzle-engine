@@ -1,4 +1,3 @@
-using System;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -8,21 +7,23 @@ using PuzzleCore.Randomness;
 namespace PuzzleCore.Gen
 {
     /// <summary>
-    /// The greybox build's report (P12, Q88), two CSV files with a header line and lines ending with '\n'. Couple k (from
-    /// 0) is played at slots 11 + 2k and 12 + 2k of both forms, its first board before its second.
+    /// The greybox build's report (P12, Q88), two CSV files with a header line and lines ending with '\n'. Every figure is
+    /// a plain twin's Won per mille over sim's 200 runs ("twin_"), never a covered level's own. Couple k (from 0) is played
+    /// at slots 11 + 2k and 12 + 2k of both forms, its first board before its second.
     /// <list type="bullet">
-    /// <item>{packId}.couples.csv: one line per couple, in plan order: the build slots of the pair it keeps, and each board's
-    /// plain twin's Won per mille for Greedy and Planner3, with the gaps that remain between them.</item>
+    /// <item>{packId}.couples.csv: one line per couple, in plan order: the build slots of the pair it keeps, each board's
+    /// twin figures for Greedy and Planner3, and the gaps that remain between them.</item>
     /// <item>{packId}.candidates.csv: one line per slot of every couple, in slot order: what the build made there (Built,
-    /// or the builder's reason for leaving it out), a built candidate's two figures, and whether the couple keeps it as
-    /// its first or second board.</item>
+    /// or the builder's reason for leaving it out), a candidate's twin figures, and whether the couple keeps it as its
+    /// first or second board.</item>
     /// </list>
     /// </summary>
     public static class GreyboxReport
     {
-        public const string CouplesHeader = "couple,first_slot,second_slot,greedy_first,greedy_second,greedy_gap,planner3_first,planner3_second,planner3_gap";
+        public const string CouplesHeader =
+            "couple,first_slot,second_slot,first_twin_greedy,second_twin_greedy,twin_greedy_gap,first_twin_planner3,second_twin_planner3,twin_planner3_gap";
 
-        public const string CandidatesHeader = "couple,slot,result,greedy,planner3,kept";
+        public const string CandidatesHeader = "couple,slot,result,twin_greedy,twin_planner3,kept";
 
         public static string CouplesFileName(PackId pack) => pack.Value + ".couples.csv";
 
@@ -39,11 +40,11 @@ namespace PuzzleCore.Gen
                     Number(index),
                     Number(couple.First.Slot.Value),
                     Number(couple.Second.Slot.Value),
-                    Number(couple.First.Greedy.Value),
-                    Number(couple.Second.Greedy.Value),
+                    Number(couple.First.TwinGreedy.Value),
+                    Number(couple.Second.TwinGreedy.Value),
                     Number(couple.GreedyGap.Value),
-                    Number(couple.First.Planner3.Value),
-                    Number(couple.Second.Planner3.Value),
+                    Number(couple.First.TwinPlanner3.Value),
+                    Number(couple.Second.TwinPlanner3.Value),
                     Number(couple.Planner3Gap.Value))).Append('\n');
             }
 
@@ -61,8 +62,8 @@ namespace PuzzleCore.Gen
                         Number(index),
                         Number(candidate.Slot.Value),
                         "Built",
-                        Number(candidate.Greedy.Value),
-                        Number(candidate.Planner3.Value),
+                        Number(candidate.TwinGreedy.Value),
+                        Number(candidate.TwinPlanner3.Value),
                         KeptAs(couple, candidate))))
                     .Concat(couple.Rejected.Select(rejected => (rejected.Slot, Line: string.Join(",",
                         Number(index),

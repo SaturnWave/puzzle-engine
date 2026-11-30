@@ -31,7 +31,7 @@ namespace PuzzleCore.Tests.Gen
             // with "greybox <new packId> <outDir> --plan packs/jam/greybox/greybox-jam.plan.json" after asking (see above).
             foreach (GreyboxForm form in GreyboxBuild.Forms)
             {
-                GradedLotPack built = CommittedGreybox.Form(form);
+                GradedLotPack built = CommittedGreybox.GradedForm(form);
                 Assert.True(
                     CommittedGreybox.Text(LotPackFiles.PackFileName(built.Pack)) == PackJson.Write(LotPackWriter.ContainerOf(built)),
                     "form " + form.ToString() + "'s pack is not what the plan builds now");
@@ -47,10 +47,10 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void Both_forms_match_their_pins()
         {
-            AssertPinned(PackJson.Write(LotPackWriter.ContainerOf(CommittedGreybox.Form(GreyboxForm.A))), FormAPackPin, "form A's pack");
-            AssertPinned(PresentationJson.Write(CommittedGreybox.Form(GreyboxForm.A).Presentation), FormAPresentationPin, "form A's presentation file");
-            AssertPinned(PackJson.Write(LotPackWriter.ContainerOf(CommittedGreybox.Form(GreyboxForm.B))), FormBPackPin, "form B's pack");
-            AssertPinned(PresentationJson.Write(CommittedGreybox.Form(GreyboxForm.B).Presentation), FormBPresentationPin, "form B's presentation file");
+            AssertPinned(PackJson.Write(LotPackWriter.ContainerOf(CommittedGreybox.GradedForm(GreyboxForm.A))), FormAPackPin, "form A's pack");
+            AssertPinned(PresentationJson.Write(CommittedGreybox.GradedForm(GreyboxForm.A).Presentation), FormAPresentationPin, "form A's presentation file");
+            AssertPinned(PackJson.Write(LotPackWriter.ContainerOf(CommittedGreybox.GradedForm(GreyboxForm.B))), FormBPackPin, "form B's pack");
+            AssertPinned(PresentationJson.Write(CommittedGreybox.GradedForm(GreyboxForm.B).Presentation), FormBPresentationPin, "form B's presentation file");
         }
 
         [Fact]

@@ -15,8 +15,12 @@ namespace PuzzleCore.Gen
         B,
     }
 
-    /// <summary>A couple (from 0, in plan order) whose slots built fewer than two candidates, with its slots and how many built.</summary>
-    public sealed record ShortCouple(int Couple, SlotRun Slots, int Candidates);
+    /// <summary>
+    /// A couple (from 0, in plan order) whose slots built other than <see cref="GreyboxPlan.CandidatesPerCouple"/>
+    /// candidates, with its slots and how many it built. Build it with named arguments: the couple and the count are both
+    /// numbers.
+    /// </summary>
+    public sealed record CoupleMisfit(int Couple, SlotRun Slots, int CandidatesBuilt);
 
     /// <summary>The greybox build, or why it makes no forms. Closed set.</summary>
     public abstract record GreyboxResult
@@ -28,10 +32,12 @@ namespace PuzzleCore.Gen
         public sealed record Built(GreyboxBuild Build) : GreyboxResult;
 
         /// <summary>
-        /// The build left out a warm-up slot, or built fewer than two candidates for a couple, so it makes no forms: the plan
-        /// needs other entries or more slots there. Every such slot and couple is listed, in slot order.
+        /// The plan does not fit this build, so it makes no forms: the build left out a warm-up slot, or a couple's slots
+        /// built other than <see cref="GreyboxPlan.CandidatesPerCouple"/> candidates. Every such slot and couple is listed,
+        /// in slot order. The plan needs another entry or other slot counts there; as a couple's slots move only the slots
+        /// after it, the first couple named is the one to change before building again.
         /// </summary>
-        public sealed record Incomplete(ReadOnlyArray<RejectedSlot> WarmUpRejected, ReadOnlyArray<ShortCouple> Couples) : GreyboxResult;
+        public sealed record Misfit(ReadOnlyArray<RejectedSlot> WarmUpRejected, ReadOnlyArray<CoupleMisfit> MisfitCouples) : GreyboxResult;
     }
 
     /// <summary>
@@ -57,13 +63,17 @@ namespace PuzzleCore.Gen
                 throw new ArgumentException("A greybox build has at least one couple.", nameof(couples));
             }
 
-            Pack = pack;
-            GeneratorVersion = generatorVersion;
             if (!HasRoomForForms(pack, Couples.Count))
             {
                 throw new ArgumentException("The pack id leaves no room for the forms' pack ids and level ids.", nameof(pack));
             }
+
+            Pack = pack;
+            GeneratorVersion = generatorVersion;
         }
+
+        /// <summary>Both forms, A first.</summary>
+        public static ReadOnlyArray<GreyboxForm> Forms { get; } = ReadOnlyArray.Of(GreyboxForm.A, GreyboxForm.B);
 
         /// <summary>The build's pack id, which the candidates were built and measured under.</summary>
         public PackId Pack { get; }
@@ -75,15 +85,20 @@ namespace PuzzleCore.Gen
 
         public ReadOnlyArray<GreyboxCouple> Couples { get; }
 
-        /// <summary>Both forms, A first.</summary>
-        public static ReadOnlyArray<GreyboxForm> Forms { get; } = ReadOnlyArray.Of(GreyboxForm.A, GreyboxForm.B);
-
         /// <summary>A form's level count: the warm-up's and two per couple.</summary>
         public int FormLength => FormLengthOf(Couples.Count);
 
         /// <summary>Whether the pack id leaves room for both forms' pack ids and the level ids of their slots.</summary>
         public static bool HasRoomForForms(PackId pack, int couples) =>
             Forms.All(form => FormPackOf(pack, form).TryGet(out PackId formPack) && LotGrading.HasRoomForIds(formPack, FormLengthOf(couples)));
+
+        /// <summary>The pack id of a build's form, the build's with "-a" or "-b"; None when that is too long for a pack id.</summary>
+        public static Option<PackId> FormPackOf(PackId pack, GreyboxForm form) => form switch
+        {
+            GreyboxForm.A => PackId.Parse(pack.Value + "-a"),
+            GreyboxForm.B => PackId.Parse(pack.Value + "-b"),
+            _ => throw new ArgumentOutOfRangeException(nameof(form), form, "Unknown greybox form."),
+        };
 
         /// <summary>The form's pack id, the build's with "-a" or "-b".</summary>
         public PackId FormPack(GreyboxForm form) => FormPackOf(Pack, form).TryGet(out PackId formPack)
@@ -111,11 +126,11 @@ namespace PuzzleCore.Gen
         }
 
         /// <summary>
-        /// The form as a pack, each level graded in its own slot of the form's pack: DeadEnd's playouts are keyed by the pack
-        /// and the slot, so a form's grades are its own. DeadEnd runs 1,000 playouts, so a level takes about a tenth of a
-        /// second.
+        /// The form as a pack, each level graded in its own slot of the form's pack. DeadEnd's playouts are keyed by the pack
+        /// and the slot, so a board's DeadEnd differs a little between the forms (and from the build's slot). Every call
+        /// grades the form's levels again, about a tenth of a second a level for DeadEnd's 1,000 playouts.
         /// </summary>
-        public GradedLotPack Form(GreyboxForm form)
+        public GradedLotPack GradeForm(GreyboxForm form)
         {
             PackId pack = FormPack(form);
             IEnumerable<GradedLot> levels = LevelsOf(form).Select((level, slot) =>
@@ -125,31 +140,24 @@ namespace PuzzleCore.Gen
             return new GradedLotPack(pack, GeneratorVersion, levels);
         }
 
-        /// <summary>The pack id of a build's form, the build's with "-a" or "-b"; None when that is too long for a pack id.</summary>
-        public static Option<PackId> FormPackOf(PackId pack, GreyboxForm form) => form switch
-        {
-            GreyboxForm.A => PackId.Parse(pack.Value + "-a"),
-            GreyboxForm.B => PackId.Parse(pack.Value + "-b"),
-            _ => throw new ArgumentOutOfRangeException(nameof(form), form, "Unknown greybox form."),
-        };
-
         private static int FormLengthOf(int couples) => checked(GreyboxPlan.WarmUpSlots + (2 * couples));
     }
 
     /// <summary>
     /// The greybox build (P12, Q88): the greybox plan's slots built in order as a pack's are (<see cref="LotPackSequence"/>,
-    /// with the novelty gate and the plan's bot gates played by <see cref="LotGateBots"/>), then each couple's candidates
-    /// measured on their plain twins by Greedy and Planner3 over sim's 200 runs (<see cref="LotSim.WonPerMille"/>, keyed
-    /// by the build's pack and the candidate's slot), and each couple's pair kept.
+    /// with the novelty gate and the plan's bot gates played by <see cref="LotGateBots"/>), each couple's candidate measured
+    /// on its plain twin by Greedy and Planner3 over sim's 200 runs as soon as it is built (<see cref="LotSim.WonPerMille"/>,
+    /// keyed by the build's pack and the candidate's slot), and each couple's pair kept. Every level, the warm-up's too, is
+    /// built from the plan's entries under the build's pack id: new boards, not another pack's levels.
     /// </summary>
     public static class LotGreybox
     {
         /// <summary>
-        /// The build of the plan under the pack id, the runs spread over up to <paramref name="workers"/> threads.
-        /// <paramref name="onSlot"/> hears each slot in order once it is built and, in a couple, measured, with its
-        /// candidate when it is one. The pack id must leave room for the build's level ids and the forms'
-        /// (<see cref="HasRoomForIds"/>). A bot run that breaks the engine's rules throws InvalidOperationException, as sim
-        /// reports it.
+        /// The build of the plan under the pack id. The candidates' runs are spread over up to <paramref name="workers"/>
+        /// threads; the bot gates, as every pack build plays them, use every processor. <paramref name="onSlot"/> hears each
+        /// slot in order once it is built and, in a couple, measured, with its candidate when it is one. The pack id must
+        /// leave room for the build's level ids and the forms' (<see cref="HasRoomForIds"/>). A bot run that breaks the
+        /// engine's rules throws InvalidOperationException, as sim reports it.
         /// </summary>
         public static GreyboxResult Build(PackId pack, GreyboxPlan plan, WorkerCount workers, Action<PackSlot, Option<GreyboxCandidate>>? onSlot = null)
         {
@@ -193,13 +201,13 @@ namespace PuzzleCore.Gen
                 couples.Add(couple);
             }
 
-            ShortCouple[] shortCouples = couples
-                .Select((couple, index) => new ShortCouple(index, couple.Slots, couple.Candidates.Count))
-                .Where(couple => couple.Candidates < 2)
+            CoupleMisfit[] misfits = couples
+                .Select((couple, index) => new CoupleMisfit(Couple: index, Slots: couple.Slots, CandidatesBuilt: couple.Candidates.Count))
+                .Where(couple => couple.CandidatesBuilt != GreyboxPlan.CandidatesPerCouple)
                 .ToArray();
-            if (warmUpRejected.Count > 0 || shortCouples.Length > 0)
+            if (warmUpRejected.Count > 0 || misfits.Length > 0)
             {
-                return new GreyboxResult.Incomplete(ReadOnlyArray.CopyOf(warmUpRejected), ReadOnlyArray.CopyOf(shortCouples));
+                return new GreyboxResult.Misfit(ReadOnlyArray.CopyOf(warmUpRejected), ReadOnlyArray.CopyOf(misfits));
             }
 
             return new GreyboxResult.Built(new GreyboxBuild(
@@ -239,11 +247,11 @@ namespace PuzzleCore.Gen
                         }
 
                         var candidate = new GreyboxCandidate(
-                            slot.Slot,
-                            built.Level,
-                            plain,
-                            LotSim.WonPerMille(pack, slot.Slot, plain, LotBots.Greedy, workers),
-                            LotSim.WonPerMille(pack, slot.Slot, plain, LotBots.Planner3, workers));
+                            slot: slot.Slot,
+                            covered: built.Level,
+                            plain: plain,
+                            twinGreedy: LotSim.WonPerMille(pack, slot.Slot, plain, LotBots.Greedy, workers),
+                            twinPlanner3: LotSim.WonPerMille(pack, slot.Slot, plain, LotBots.Planner3, workers));
                         Candidates.Add(candidate);
                         return Option.Some(candidate);
                     case BuildResult.Rejected rejection:

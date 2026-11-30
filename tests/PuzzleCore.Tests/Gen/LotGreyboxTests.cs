@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using PuzzleCore.Bot.Jam;
 using PuzzleCore.Gen;
@@ -15,7 +16,7 @@ namespace PuzzleCore.Tests.Gen
     /// The greybox build (P12, Q88) on the committed plan: each candidate's plain twin is its covered level without covers
     /// or tags and its figures are the twin's sim runs; the forms play the same warm-up, then each couple's boards in order,
     /// form A covering the first and form B the second; each form is a pack of its own, graded in its own slots. A build
-    /// that leaves out a warm-up slot, or a couple with fewer than two candidates, makes no forms.
+    /// that leaves out a warm-up slot, or a couple whose slots build other than three candidates, makes no forms.
     /// </summary>
     public sealed class LotGreyboxTests
     {
@@ -44,8 +45,8 @@ namespace PuzzleCore.Tests.Gen
         {
             foreach (GreyboxCandidate candidate in CommittedGreybox.Build.Couples[0].Candidates)
             {
-                Assert.Equal(LotSim.WonPerMille(CommittedGreybox.Pack, candidate.Slot, candidate.Plain, LotBots.Greedy, new WorkerCount(1)), candidate.Greedy);
-                Assert.Equal(LotSim.WonPerMille(CommittedGreybox.Pack, candidate.Slot, candidate.Plain, LotBots.Planner3, new WorkerCount(1)), candidate.Planner3);
+                Assert.Equal(LotSim.WonPerMille(CommittedGreybox.Pack, candidate.Slot, candidate.Plain, LotBots.Greedy, new WorkerCount(1)), candidate.TwinGreedy);
+                Assert.Equal(LotSim.WonPerMille(CommittedGreybox.Pack, candidate.Slot, candidate.Plain, LotBots.Planner3, new WorkerCount(1)), candidate.TwinPlanner3);
             }
         }
 
@@ -76,7 +77,7 @@ namespace PuzzleCore.Tests.Gen
         {
             foreach (GreyboxForm form in GreyboxBuild.Forms)
             {
-                GradedLotPack pack = CommittedGreybox.Form(form);
+                GradedLotPack pack = CommittedGreybox.GradedForm(form);
                 BuiltLevel[] levels = CommittedGreybox.Build.LevelsOf(form).ToArray();
 
                 Assert.Equal(CommittedGreybox.FormPack(form), pack.Pack);
@@ -106,30 +107,33 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
-        public void A_build_that_leaves_out_a_warm_up_slot_or_builds_a_couple_too_few_candidates_makes_no_forms()
+        public void A_build_that_leaves_out_a_warm_up_slot_makes_no_forms()
         {
-            // The golden plan's first slot and its first covered slot, without bot gates. The refusing gates turn away any
-            // level Greedy ever wins, so the slots they guard run out of their tries, but for a covered level Greedy never
-            // wins. Couple 0 has no gates and builds both its candidates, enough for a pair.
-            LotSlotPlan plain = Plans.Golden.For(new LevelIndex(0));
-            LotSlotPlan covered = Enumerable.Range(0, 100).Select(slot => Plans.Golden.For(new LevelIndex(slot))).First(entry => entry.Covers.HasValue);
-            var content = new LotContentPlan(
-                new GeneratorVersion(1),
-                Plans.Golden.TriesPerSlot,
-                ReadOnlyArray.Of(
-                    new LotSegment(Option.Some(10), ReadOnlyArray.Of(plain)),
-                    new LotSegment(Option.Some(1), ReadOnlyArray.Of(plain with { Gates = RefuseAll })),
-                    new LotSegment(Option.Some(2), ReadOnlyArray.Of(covered)),
-                    new LotSegment(Option.Some(2), ReadOnlyArray.Of(covered with { Gates = RefuseAll }))));
-            GreyboxPlan plan = Assert.IsType<GreyboxPlanResult.Read>(GreyboxPlan.Of(content)).Plan;
+            // The refusing gates turn away any level Greedy ever wins, so warm-up slot 10 runs out of its tries; couple 0 has
+            // no gates and builds its three candidates.
+            GreyboxPlan plan = SmallPlan((10, Plain), (1, Plain with { Gates = RefuseAll }), (3, Covered));
 
-            var result = Assert.IsType<GreyboxResult.Incomplete>(LotGreybox.Build(PackId.Parse("greybox-short").Or(default), plan, new WorkerCount(2)));
+            var result = Assert.IsType<GreyboxResult.Misfit>(LotGreybox.Build(PackId.Parse("greybox-misfit").Or(default), plan, new WorkerCount(2)));
 
             RejectedSlot warmUp = Assert.Single(result.WarmUpRejected);
             Assert.Equal((10, BuildFailure.GatesRejected), (warmUp.Slot.Value, warmUp.Rejection.Reason));
-            ShortCouple couple = Assert.Single(result.Couples);
-            Assert.Equal((1, new SlotRun(new LevelIndex(13), 2)), (couple.Couple, couple.Slots));
-            Assert.True(couple.Candidates < 2, "couple 1 built " + couple.Candidates.ToString(System.Globalization.CultureInfo.InvariantCulture) + " candidates");
+            Assert.Empty(result.MisfitCouples);
+        }
+
+        [Fact]
+        public void A_couple_whose_slots_build_other_than_three_candidates_makes_no_forms()
+        {
+            // Couple 0 builds its three, couple 1 all four of its slots, and couple 2's refusing gates leave it short: they
+            // turn away any level Greedy ever wins, which a covered level Greedy never wins can still pass.
+            GreyboxPlan plan = SmallPlan((11, Plain), (3, Covered), (4, Covered), (3, Covered with { Gates = RefuseAll }));
+
+            var result = Assert.IsType<GreyboxResult.Misfit>(LotGreybox.Build(PackId.Parse("greybox-misfit").Or(default), plan, new WorkerCount(2)));
+
+            Assert.Empty(result.WarmUpRejected);
+            Assert.Equal(2, result.MisfitCouples.Count);
+            Assert.Equal(new CoupleMisfit(Couple: 1, Slots: new SlotRun(new LevelIndex(14), 4), CandidatesBuilt: 4), result.MisfitCouples[0]);
+            Assert.Equal((2, new SlotRun(new LevelIndex(18), 3)), (result.MisfitCouples[1].Couple, result.MisfitCouples[1].Slots));
+            Assert.True(result.MisfitCouples[1].CandidatesBuilt < 3, "couple 2 built " + result.MisfitCouples[1].CandidatesBuilt.ToString(CultureInfo.InvariantCulture) + " candidates");
         }
 
         [Fact]
@@ -152,7 +156,26 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Throws<ArgumentException>("warmUp", () => new GreyboxBuild(CommittedGreybox.Pack, version, Enumerable.Repeat(level, 10), new[] { couple }));
             Assert.Throws<ArgumentException>("couples", () => new GreyboxBuild(CommittedGreybox.Pack, version, Enumerable.Repeat(level, 11), Array.Empty<GreyboxCouple>()));
+            Assert.Throws<ArgumentException>("pack", () => new GreyboxBuild(PackId.Parse(new string('g', 61)).Or(default), version, Enumerable.Repeat(level, 11), new[] { couple }));
         }
+
+        /// <summary>
+        /// A greybox plan of one-entry segments with these slot counts, from the golden plan's first slot and its first
+        /// covered slot (no bot gates of their own), with the golden plan's tries.
+        /// </summary>
+        private static GreyboxPlan SmallPlan(params (int Slots, LotSlotPlan Entry)[] segments)
+        {
+            var content = new LotContentPlan(
+                new GeneratorVersion(1),
+                Plans.Golden.TriesPerSlot,
+                ReadOnlyArray.CopyOf(segments.Select(segment => new LotSegment(Option.Some(segment.Slots), ReadOnlyArray.Of(segment.Entry)))));
+            return Assert.IsType<GreyboxPlanResult.Read>(GreyboxPlan.Of(content)).Plan;
+        }
+
+        private static LotSlotPlan Plain => Plans.Golden.For(new LevelIndex(0));
+
+        private static LotSlotPlan Covered =>
+            Enumerable.Range(0, 100).Select(slot => Plans.Golden.For(new LevelIndex(slot))).First(entry => entry.Covers.HasValue);
 
         /// <summary>The level's text with its covers and tags lines emptied.</summary>
         private static string WithoutCovers(string text) => string.Join("\n", text.Split('\n').Select(line =>

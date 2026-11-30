@@ -45,8 +45,8 @@ namespace PuzzleCore.Gen
         /// <summary>A segment after the warm-up holds more than one entry, or a plain one.</summary>
         CoupleNotOneCoveredEntry,
 
-        /// <summary>A segment after the warm-up spans one slot, which leaves its couple no pair to choose from.</summary>
-        CoupleOfOneSlot,
+        /// <summary>A segment after the warm-up spans fewer slots than a couple's candidates (<see cref="GreyboxPlan.CandidatesPerCouple"/>).</summary>
+        CoupleTooFewSlots,
     }
 
     /// <summary>A greybox plan, or the first problem that keeps a content plan from being one. Closed set.</summary>
@@ -65,13 +65,21 @@ namespace PuzzleCore.Gen
     /// <summary>
     /// A content plan in P10's format read as the greybox test's plan (P12, Q88). Its first segments span the warm-up, the
     /// first <see cref="WarmUpSlots"/> slots, which both forms play first. Each later segment is a couple: one covered entry
-    /// over two slots or more, whose slots build the couple's candidate boards. The plan file knows nothing of couples;
-    /// this is the shape the greybox build asks of it.
+    /// over at least <see cref="CandidatesPerCouple"/> slots, whose slots build the couple's candidate boards. The plan file
+    /// knows nothing of couples; this is the shape the greybox build asks of it.
     /// </summary>
     public sealed class GreyboxPlan
     {
         /// <summary>The warm-up's slot count: levels 1-11, P10's onboarding range (Q88).</summary>
         public const int WarmUpSlots = 11;
+
+        /// <summary>
+        /// How many candidates a couple chooses its pair from (Q88): every level its slots build, so a couple's segment has
+        /// this many slots and one more for each slot the build leaves out. Which slots it leaves out depends on the build's
+        /// pack id, as every random stream does, so a build under another pack id may need other slot counts; the greybox
+        /// command names each couple that does not fit.
+        /// </summary>
+        public const int CandidatesPerCouple = 3;
 
         private GreyboxPlan(LotContentPlan content, ReadOnlyArray<SlotRun> couples)
         {
@@ -125,9 +133,9 @@ namespace PuzzleCore.Gen
                     return new GreyboxPlanResult.NotGreybox(GreyboxPlanProblem.CoupleNotOneCoveredEntry, segment);
                 }
 
-                if (SlotsOf(couple) < 2)
+                if (SlotsOf(couple) < CandidatesPerCouple)
                 {
-                    return new GreyboxPlanResult.NotGreybox(GreyboxPlanProblem.CoupleOfOneSlot, segment);
+                    return new GreyboxPlanResult.NotGreybox(GreyboxPlanProblem.CoupleTooFewSlots, segment);
                 }
 
                 couples.Add(new SlotRun(new LevelIndex(start), SlotsOf(couple)));

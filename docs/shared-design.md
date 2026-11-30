@@ -37,7 +37,7 @@ puzzle-engine/                         (engine repo, shared by both games)
   clients/Playtest          net10.0         Blazor playtest harness (not shipped; not in the sln)
   packs/sort/  packs/jam/                   packs + presentation files + golden fingerprints
   packs/jam/greybox/                        Covered Lot's greybox plan, both forms' packs and presentation files, the
-                                            couples report (P12)
+                                            couples and candidates reports (P12)
   src/Shared.Client         netstandard2.1  the .NET build of the shared client package's Runtime files, under the
                                             guards above (tested in tests/PuzzleCore.Tests/SharedClient)
   unity/shared-client/                      the shared client package (com.saturnwave.shared-client; assembly

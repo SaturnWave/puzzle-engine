@@ -1,4 +1,4 @@
-couple,slot,result,greedy,planner3,kept
+couple,slot,result,twin_greedy,twin_planner3,kept
 0,11,Built,310,710,
 0,12,Built,405,900,first
 0,13,Built,535,760,second

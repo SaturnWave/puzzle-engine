@@ -6,21 +6,19 @@ using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
 using PuzzleCore.Tests.Support;
 using Xunit;
+using static PuzzleCore.Tests.Support.GreyboxSamples;
 
 namespace PuzzleCore.Tests.Gen
 {
     /// <summary>The greybox build's report (P12, Q88): each couple's kept pair with its remaining gaps, and every slot of every couple.</summary>
     public sealed class GreyboxReportTests
     {
-        private static readonly Lazy<BuiltLevel> AnyLevel = new(() =>
-            Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(PackId.Parse("golden-gen").Or(default), new LevelIndex(0), Plans.Golden)).Level);
-
         [Fact]
-        public void The_couples_report_lists_each_kept_pair_with_its_figures_and_gaps()
+        public void The_couples_report_lists_each_kept_pair_with_its_twin_figures_and_gaps()
         {
             Assert.Equal(
-                "couple,first_slot,second_slot,greedy_first,greedy_second,greedy_gap,planner3_first,planner3_second,planner3_gap\n"
-                + "0,11,13,500,560,60,800,810,10\n"
+                "couple,first_slot,second_slot,first_twin_greedy,second_twin_greedy,twin_greedy_gap,first_twin_planner3,second_twin_planner3,twin_planner3_gap\n"
+                + "0,11,13,500,540,40,800,830,30\n"
                 + "1,14,16,300,320,20,700,650,50\n",
                 GreyboxReport.WriteCouples(Build()));
         }
@@ -29,10 +27,10 @@ namespace PuzzleCore.Tests.Gen
         public void The_candidates_report_lists_every_slot_of_every_couple_in_slot_order()
         {
             Assert.Equal(
-                "couple,slot,result,greedy,planner3,kept\n"
+                "couple,slot,result,twin_greedy,twin_planner3,kept\n"
                 + "0,11,Built,500,800,first\n"
-                + "0,12,Built,520,900,\n"
-                + "0,13,Built,560,810,second\n"
+                + "0,12,Built,505,900,\n"
+                + "0,13,Built,540,830,second\n"
                 + "1,14,Built,300,700,first\n"
                 + "1,15,CoverRejected,,,\n"
                 + "1,16,Built,320,650,second\n",
@@ -52,16 +50,13 @@ namespace PuzzleCore.Tests.Gen
         private static GreyboxBuild Build() => new(
             PackId.Parse("greybox-report").Or(default),
             new GeneratorVersion(4),
-            Enumerable.Repeat(AnyLevel.Value, 11),
+            Enumerable.Repeat(Plain, 11),
             new[]
             {
-                new GreyboxCouple(new[] { Candidate(11, 500, 800), Candidate(12, 520, 900), Candidate(13, 560, 810) }, Array.Empty<RejectedSlot>()),
+                new GreyboxCouple(new[] { Candidate(11, 500, 800), Candidate(12, 505, 900), Candidate(13, 540, 830) }, Array.Empty<RejectedSlot>()),
                 new GreyboxCouple(
                     new[] { Candidate(14, 300, 700), Candidate(16, 320, 650) },
                     new[] { new RejectedSlot(new LevelIndex(15), new BuildResult.Rejected(BuildFailure.CoverRejected)) }),
             });
-
-        private static GreyboxCandidate Candidate(int slot, int greedy, int planner3) =>
-            new(new LevelIndex(slot), AnyLevel.Value, AnyLevel.Value, new PerMille(greedy), new PerMille(planner3));
     }
 }

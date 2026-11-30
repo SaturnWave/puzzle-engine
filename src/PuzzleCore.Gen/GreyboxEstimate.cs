@@ -10,7 +10,9 @@ namespace PuzzleCore.Gen
     /// The greybox pack's build time, estimated from the gate run (P9): the time the covered slots took per covered level they
     /// built, and the plain slots' per plain level, for the greybox pack's 40 covered and 40 plain levels (Q31). A rejected
     /// slot's time counts against its kind, and a slot's kind is its plan's: covered when the content plan the gate run
-    /// built gives it covers.
+    /// built gives it covers. The greybox build P12 made (<see cref="LotGreybox"/>) does more than this counts: the warm-up,
+    /// three covered candidates a couple, sim's runs on each candidate's plain twin and both forms' grading, about 6 s in a
+    /// Release build.
     /// </summary>
     public sealed record GreyboxEstimate(long CoveredTicksPerLevel, long PlainTicksPerLevel)
     {

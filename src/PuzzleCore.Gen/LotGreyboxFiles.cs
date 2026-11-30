@@ -13,7 +13,7 @@ namespace PuzzleCore.Gen
         {
             foreach (GreyboxForm form in GreyboxBuild.Forms)
             {
-                LotPackFiles.Write(build.Form(form), directory);
+                LotPackFiles.Write(build.GradeForm(form), directory);
             }
 
             LotPackFiles.WriteText(directory, GreyboxReport.CouplesFileName(build.Pack), GreyboxReport.WriteCouples(build));

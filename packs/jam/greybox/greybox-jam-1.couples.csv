@@ -1,4 +1,4 @@
-couple,first_slot,second_slot,greedy_first,greedy_second,greedy_gap,planner3_first,planner3_second,planner3_gap
+couple,first_slot,second_slot,first_twin_greedy,second_twin_greedy,twin_greedy_gap,first_twin_planner3,second_twin_planner3,twin_planner3_gap
 0,12,13,405,535,130,900,760,140
 1,14,15,430,480,50,835,845,10
 2,18,19,670,700,30,900,910,10
