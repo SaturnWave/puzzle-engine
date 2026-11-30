@@ -39,9 +39,10 @@ namespace PuzzleCore.Play
     }
 
     /// <summary>
-    /// Whether the player has completed their first game (in Covered Lot, a completed level: brief §7).
-    /// K24 in the Block engine's decisions: the age question follows the first completed game, so no
-    /// rewarded ad is offered before it. The gold options stay open.
+    /// Whether the player's first game is over. In Covered Lot it ends at the player's first won level
+    /// (Q97, P12): a lost or conceded level does not end it. K24 in the Block engine's decisions: the
+    /// age question follows the first game, so no rewarded ad is offered before it. The gold options
+    /// stay open.
     /// </summary>
     public enum FirstGame
     {
