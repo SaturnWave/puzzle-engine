@@ -105,11 +105,23 @@ namespace PuzzleCore.Tests.Economy
         [InlineData(Header + "1,pack-0000,0,Plan,2,Greedy,200,10,20,30,140,70,100\n2,pack-0001,1,Plan,2,Greedy,200,10,20,30,140,70,100\n1,pack-0000,0,Plan,2,Planner3,200,10,20,30,140,70,100\n", "level 1")]
         [InlineData(Header + "1,pack-0000,0,Plan,2,Greedy,200,10,20,30,140,70,100\n1,pack-0000,0,Think,2,Planner3,200,10,20,30,140,70,100\n", "level 1")]
         [InlineData(Header + "1,pack-0000,0,Plan,2,Greedy,200,10,20,30,140,70,100\n2,pack-0001,1,Plan,2,Planner3,200,10,20,30,140,70,100\n", "file")]
+        [InlineData(Header + "1,x,0,Plan,0,Greedy,999999999,999999999,999999999,999999999,0,0,0\n", "line 2")]
+        [InlineData(Header + "1,pack-0000,0,Plan,2,Greedy,200,10,20,30,140,70,100\n1,pack-0000,0,Plan,2,Greedy,200,10,20,30,140,70,100\n", "level 1")]
+        [InlineData(Header + "1,pack-0000,0,Plan,2,Greedy,200,10,20,30,140,70,100\n1,pack-0000,1,Plan,2,Planner3,200,10,20,30,140,70,100\n", "level 1")]
         public void A_file_out_of_its_shape_is_refused_where_the_problem_lies(string text, string where)
         {
             OddsReadResult.Invalid invalid = Assert.IsType<OddsReadResult.Invalid>(OddsCsv.Read(text));
 
             Assert.Equal(where, invalid.Problems[0].Path);
+        }
+
+        [Fact]
+        public void An_odds_table_names_each_bot_once_a_level()
+        {
+            var greedy = new BotRuns("Greedy", runs: 200, wonThreeStars: 200, wonTwoStars: 0, wonOneStar: 0, nearMissYes: 0, rewindWinnable: 0);
+            var level = new PuzzleEconomy.OddsLevel(new PuzzleEconomy.LevelNumber(1), "pack-0000", LevelKind.Plan, 0, ReadOnlyArray.Of(greedy, greedy));
+
+            Assert.Throws<ArgumentException>(() => new OddsTable(ReadOnlyArray.Of(level)));
         }
 
         private static OddsTable Read(string text) =>

@@ -20,12 +20,15 @@ namespace PuzzleEconomy
     /// with the rewarded-ad caps (<see cref="PlayCounters"/>), the interstitials (<see cref="Interstitials.After"/>, with K24's
     /// N applied by <see cref="RewardedAdDayLimit"/>) and Remove Ads (<see cref="RemoveAds.EntitlementOf"/>). Lives, Insight
     /// charges, the daily, the streak and the shop follow P14's design (docs/grilling/p14/design.md), with the readings the
-    /// simulator makes written where it makes them. A player draws a fixed number of numbers each day from each of its
-    /// streams (<see cref="EconomyStreams"/>), whatever happens, so two settings compared on one seed see the same days.
+    /// simulator makes written where it makes them. Each day has its own streams (<see cref="EconomyStreams"/>): the day's
+    /// plan takes a fixed count of numbers from its stream, each session a fixed count from the daily's and the shop's, and
+    /// each attempt a fixed count from the campaign's. So two settings compared on one seed see the same day plans, and the
+    /// same attempts until their paths part within a day (a quit, a block or the campaign's end moves the later sessions'
+    /// numbers); the next day starts afresh.
     /// </summary>
     internal sealed class SimulatedPlayer
     {
-        /// <summary>At most this many fails in one attempt: the third fail ends it, whatever the screen offers.</summary>
+        /// <summary>At most this many fail screens and rescues in one attempt: when the last rescue fails too, the attempt ends.</summary>
         internal const int FailRoundsPerAttempt = 3;
 
         private const int SecondsPerDay = 24 * 60 * 60;
@@ -45,7 +48,7 @@ namespace PuzzleEconomy
 
         private UtcInstant _now;
         private Option<PlayCounters> _counters;
-        private UtcInstant _firstLaunch;
+        private Option<UtcInstant> _firstLaunch;
         private int _gold;
         private int _levelsWon;
         private int _attemptsOnLevel;
@@ -90,8 +93,6 @@ namespace PuzzleEconomy
         public PlayerTally Tally { get; } = new PlayerTally();
 
         private bool CampaignFinished => _levelsWon >= _campaign.Count;
-
-        private LevelNumber NextLevel => new LevelNumber(_levelsWon + 1);
 
         private bool LivesActive => _levelsWon >= _settings.Lives.StartWhenWon.Value;
 
@@ -168,7 +169,7 @@ namespace PuzzleEconomy
             else
             {
                 _counters = Option.Some(PlayCounters.FirstLaunch(start));
-                _firstLaunch = start;
+                _firstLaunch = Option.Some(start);
             }
 
             VisitShop(ShopRolls.Draw(shop));
@@ -189,9 +190,11 @@ namespace PuzzleEconomy
                 AttemptRolls rolls = AttemptRolls.Draw(play);
                 if (!MayStartAttempt(rolls))
                 {
+                    // A day the player meant to play the campaign is a campaign day, even when a block stops its first attempt.
                     Tally.Add(Metric.Blocks);
                     Tally.Add(Metric.AttemptsLostToBlocks, plannedAttempts - played);
                     _blockedToday = true;
+                    _campaignToday = true;
                     return;
                 }
 
@@ -267,7 +270,7 @@ namespace PuzzleEconomy
             _now = Later(_now, AttemptTime(level.Kind, rolls.Time));
             if (rolls.Outcome < WinChance(level, retry))
             {
-                Win(level, StarsOf(level, rolls.Stars), rescued: false);
+                Win(level, StarsOf(level, rolls.Stars));
                 return true;
             }
 
@@ -298,12 +301,10 @@ namespace PuzzleEconomy
                     return false;
                 }
 
-                PerMille winAfter = rescue == Rescue.Spare ? _profile.Estimates.WinAfterSpare : _profile.Estimates.WinAfterRewind;
-                if (fail.Rescue < winAfter.Value)
+                if (fail.Rescue < WinAfter(rescue).Value)
                 {
-                    // A rescued line's peak is at least the tray's size, so the simulator gives it one star.
                     Tally.Add(Metric.RescuedWins);
-                    Win(level, stars: 1, rescued: true);
+                    Win(level, RescuedStars(level, rescue));
                     return true;
                 }
             }
@@ -427,7 +428,36 @@ namespace PuzzleEconomy
             return cap.ThisSession.Value >= RewardedAdCapState.PerSession ? Metric.AdsWithheldPerSession : Metric.AdsWithheldPerDay;
         }
 
-        private void Win(LevelChances level, int stars, bool rescued)
+        /// <summary>The win share of an attempt after this rescue (an estimate of the profile's).</summary>
+        private PerMille WinAfter(Rescue rescue) => rescue switch
+        {
+            Rescue.Spare => _profile.Estimates.WinAfterSpare,
+            Rescue.Rewind => _profile.Estimates.WinAfterRewind,
+            _ => throw new InvalidOperationException("Only a spare or a rewind rescues an attempt."),
+        };
+
+        /// <summary>
+        /// A rescued win's stars, by the brief's rule from its peak. The tray was full at the fail: as many bays in use as the
+        /// level has, PeakPar plus its slack, and the simulator counts the moves a rewind takes back, as they were played. A
+        /// spare adds a bay, which the next park fills. So a rewind's win peaks at the tray's size, and a spare's one above it.
+        /// </summary>
+        private static int RescuedStars(LevelChances level, Rescue rescue)
+        {
+            int aboveParAtTheFail = rescue switch
+            {
+                Rescue.Spare => level.Slack + 1,
+                Rescue.Rewind => level.Slack,
+                _ => throw new InvalidOperationException("Only a spare or a rewind rescues an attempt."),
+            };
+            return aboveParAtTheFail switch
+            {
+                0 => 3,
+                1 => 2,
+                _ => 1,
+            };
+        }
+
+        private void Win(LevelChances level, int stars)
         {
             Earn(_settings.Rewards.ForWin(level.Kind).Value, level.Kind == LevelKind.Think ? Metric.GoldFromCoveredWins : Metric.GoldFromPlainWins);
             Earn(checked(_settings.Rewards.PerStar.Value * stars), Metric.GoldFromStars);
@@ -456,7 +486,7 @@ namespace PuzzleEconomy
             _winsSinceInterstitial++;
             var caps = new InterstitialCapState(
                 SinceAccountCreated: Option.None<Duration>(),
-                SinceFirstLaunch: Since(_firstLaunch),
+                SinceFirstLaunch: Since(_firstLaunch.TryGet(out UtcInstant firstLaunch) ? firstLaunch : throw new InvalidOperationException("A level was won before the app launched.")),
                 LastInterstitial: _lastInterstitial.TryGet(out UtcInstant last)
                     ? Option.Some(new SinceLastInterstitial(Since(last), new WonLevelCount(_winsSinceInterstitial)))
                     : Option.None<SinceLastInterstitial>(),
@@ -520,6 +550,7 @@ namespace PuzzleEconomy
                 Earn(reward.Gold.Value, Metric.GoldFromStreak);
             }
 
+            // A daily solved before Insight is taught gives no charge: the charges begin with the teaching (the simulator's reading).
             if (_insightTaught)
             {
                 for (int charge = 0; charge < _settings.Insight.PerDailySolved; charge++)
@@ -561,7 +592,8 @@ namespace PuzzleEconomy
                 }
 
                 bool annoyed = Tally[Metric.Interstitials] >= spending.RemoveAdsAfterInterstitials;
-                if (_removeAds == RemoveAdsPurchase.NotOwned && annoyed && rolls.RemoveAds < spending.RemoveAds.Value)
+                bool adsShow = Entitlement() == AdEntitlement.Standard;
+                if (adsShow && annoyed && rolls.RemoveAds < spending.RemoveAds.Value)
                 {
                     _removeAds = RemoveAdsPurchase.Owned;
                     Buy(_settings.Products.RemoveAds, Metric.RemoveAdsBought);
@@ -674,13 +706,14 @@ namespace PuzzleEconomy
             _lives = current.Spent(_now, _settings.Lives);
         }
 
+        /// <summary>A rewarded ad watched through: it counts at its end, when its reward comes (<see cref="PlayCounters.RewardedAdWatched"/>).</summary>
         private void WatchRewardedAd()
         {
+            _now = Later(_now, RewardedAdTime);
             _counters = Option.Some(Counters.RewardedAdWatched(_now));
             _lastRewardedAd = Option.Some(_now);
             _rewardedAdsToday++;
             Tally.Add(Metric.RewardedAds);
-            _now = Later(_now, RewardedAdTime);
         }
 
         private bool TryPay(Gold price, Metric spentOn)
@@ -713,7 +746,7 @@ namespace PuzzleEconomy
         private Option<Duration> SinceMaybe(Option<UtcInstant> earlier) =>
             earlier.TryGet(out UtcInstant moment) ? Option.Some(Since(moment)) : Option.None<Duration>();
 
-        private Pcg32 Stream(int day, EconomyPurpose purpose) => EconomyStreams.For(_seed, _profile.Name, _player, day, purpose);
+        private Pcg32 Stream(int day, EconomyPurpose purpose) => EconomyStreams.For(seed: _seed, profile: _profile.Name, player: _player, day: day, purpose: purpose);
 
         private void AddIf(bool condition, Metric metric)
         {
@@ -841,7 +874,12 @@ namespace PuzzleEconomy
                 int stars = Roll(stream);
                 int time = Roll(stream);
                 int quit = Roll(stream);
-                FailRolls[] fails = Enumerable.Range(0, FailRoundsPerAttempt).Select(_ => FailRolls.Draw(stream)).ToArray();
+                var fails = new FailRolls[FailRoundsPerAttempt];
+                for (int round = 0; round < fails.Length; round++)
+                {
+                    fails[round] = FailRolls.Draw(stream);
+                }
+
                 return new AttemptRolls(lifeAd, peekWanted, outcome, stars, time, quit, fails);
             }
         }

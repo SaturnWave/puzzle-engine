@@ -107,7 +107,8 @@ namespace PuzzleCore.Gen
     /// The bots' odds on a pack's levels, for the economy simulator (P14 item 3): Greedy, Planner1 and Planner3 play each
     /// level 200 times on sim's Bot streams (<see cref="LotSim"/>), so their wins are the runs sim reports. Expert is left
     /// out: it wins every run at three stars. Work is spread over (level, profile) pairs and gathered by index, so any
-    /// number of workers gives the same odds. A run that breaks the engine's rules is reported as sim reports it.
+    /// number of workers gives the same odds. A run that breaks the engine's rules is an engine fault, named as sim names
+    /// one: InvalidOperationException with the slot, the profile and the run.
     /// </summary>
     public static class LotOdds
     {
@@ -161,7 +162,7 @@ namespace PuzzleCore.Gen
                 ReadOnlyArray.CopyOf(played.Skip(index * profiles).Take(profiles)))));
         }
 
-        /// <summary>One profile's 200 runs on a level, counted.</summary>
+        /// <summary>One profile's 200 runs on a level, counted; an engine fault in a run is reported with its slot, profile and run.</summary>
         private static ProfileOdds PlayProfile(LevelForOdds level, BotProfile profile)
         {
             var stars = new int[(int)WinStars.Three + 1];
@@ -170,22 +171,31 @@ namespace PuzzleCore.Gen
             var solver = new LotPositionSolver(level.Built.Level);
             for (int run = 0; run < LotSim.RunsPerProfile; run++)
             {
-                BotRun<LotState, Exit, ExitRejection> played = LotSim.Played(
-                    level.StreamPack, level.Slot, level.Built, profile, run, LotBots.PolicyFor(profile, level.Built));
-                if (played.EndReason == BotEndReason.Won)
+                try
                 {
-                    stars[(int)StarsOf(level.Built, played)]++;
-                    continue;
-                }
+                    BotRun<LotState, Exit, ExitRejection> played = LotSim.Played(
+                        level.StreamPack, level.Slot, level.Built, profile, run, LotBots.PolicyFor(profile, level.Built));
+                    if (played.EndReason == BotEndReason.Won)
+                    {
+                        stars[(int)StarsOf(level.Built, played)]++;
+                        continue;
+                    }
 
-                if (played.NearMissWith(solver, LotBudgets.NearMiss).TryGet(out NearMiss? nearMiss) && nearMiss is NearMiss.Yes)
-                {
-                    nearMissYes++;
-                }
+                    if (played.NearMissWith(solver, LotBudgets.NearMiss).TryGet(out NearMiss? nearMiss) && nearMiss is NearMiss.Yes)
+                    {
+                        nearMissYes++;
+                    }
 
-                if (FailAnalysis.RewindReachOf(played.Attempt, solver, LotBudgets.RewindReach) == RewindReach.Winnable)
+                    if (FailAnalysis.RewindReachOf(played.Attempt, solver, LotBudgets.RewindReach) == RewindReach.Winnable)
+                    {
+                        rewindWinnable++;
+                    }
+                }
+                catch (InvalidOperationException fault)
                 {
-                    rewindWinnable++;
+                    throw new InvalidOperationException(
+                        "Slot " + level.Slot.ToString() + ", " + profile.Name + ", run " + run.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": " + fault.Message,
+                        fault);
                 }
             }
 

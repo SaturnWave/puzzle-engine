@@ -117,7 +117,13 @@ namespace PuzzleEconomy
                 throw new ArgumentException("The profile's bot has runs in the campaign odds and is the bot of the greybox figures.", nameof(botGreybox));
             }
 
-            return ReadOnlyArray.CopyOf(campaign.Levels.Select(level => ChancesOn(level, profile, botGreybox)));
+            var chances = new LevelChances[campaign.Levels.Count];
+            for (int index = 0; index < chances.Length; index++)
+            {
+                chances[index] = ChancesOn(campaign.Levels[index], profile, botGreybox);
+            }
+
+            return ReadOnlyArray.CopyOf(chances);
         }
 
         private static LevelChances ChancesOn(OddsLevel level, PlayerProfile profile, GreyboxSkill botGreybox)
@@ -127,10 +133,10 @@ namespace PuzzleEconomy
             KindSkill bot = botGreybox.Of(level.Kind);
 
             int fail = PerMille.Whole - PerMille.Of(runs.Won, runs.Runs).Value;
-            int firstFail = Scaled(fail, FailOf(player.FirstWin), FailOf(bot.FirstWin));
-            int retryFail = Math.Min(Scaled(fail, FailOf(player.RetryWin), FailOf(bot.FirstWin)), PerMille.Whole - profile.Estimates.RetryWinFloor.Value);
-            int three = Scaled(ShareOf(runs.WonThreeStars, runs.Won), player.ThreeStars.Value, bot.ThreeStars.Value);
-            int two = Math.Min(PerMille.Whole - three, Scaled(ShareOf(runs.WonTwoStars, runs.Won), player.TwoStars.Value, bot.TwoStars.Value));
+            int firstFail = Scaled(share: fail, target: FailOf(player.FirstWin), reference: FailOf(bot.FirstWin));
+            int retryFail = Math.Min(Scaled(share: fail, target: FailOf(player.RetryWin), reference: FailOf(bot.FirstWin)), PerMille.Whole - profile.Estimates.RetryWinFloor.Value);
+            int three = Scaled(share: ShareOf(runs.WonThreeStars, runs.Won), target: player.ThreeStars.Value, reference: bot.ThreeStars.Value);
+            int two = Math.Min(PerMille.Whole - three, Scaled(share: ShareOf(runs.WonTwoStars, runs.Won), target: player.TwoStars.Value, reference: bot.TwoStars.Value));
             return new LevelChances(
                 level.Number,
                 level.Kind,
@@ -139,8 +145,8 @@ namespace PuzzleEconomy
                 RetryWin: new PerMille(PerMille.Whole - retryFail),
                 ThreeStars: new PerMille(three),
                 TwoStars: new PerMille(two),
-                NearMiss: new PerMille(Scaled(ShareOf(runs.NearMissYes, runs.Fails), player.NearMiss.Value, bot.NearMiss.Value)),
-                RewindWinnable: new PerMille(Scaled(ShareOf(runs.RewindWinnable, runs.Fails), player.RewindWinnable.Value, bot.RewindWinnable.Value)));
+                NearMiss: new PerMille(Scaled(share: ShareOf(runs.NearMissYes, runs.Fails), target: player.NearMiss.Value, reference: bot.NearMiss.Value)),
+                RewindWinnable: new PerMille(Scaled(share: ShareOf(runs.RewindWinnable, runs.Fails), target: player.RewindWinnable.Value, reference: bot.RewindWinnable.Value)));
         }
 
         /// <summary>

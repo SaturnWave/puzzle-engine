@@ -15,6 +15,9 @@ namespace PuzzleEconomy
     /// </summary>
     public sealed class EconomyInputs
     {
+        /// <summary>The most profiles a simulation holds, which bounds its memory with <see cref="EconomyRun.MaxPlayerDays"/>.</summary>
+        public const int MaxProfiles = 8;
+
         private const int MaxProfileNameLength = 32;
 
         private readonly ReadOnlyArray<ReadOnlyArray<LevelChances>> _chances;
@@ -65,7 +68,7 @@ namespace PuzzleEconomy
 
         public LevelNumber FirstCoupleLevel { get; }
 
-        /// <summary>Whether every profile's skill figures are still the bots' (provisional until P13 replaces them).</summary>
+        /// <summary>Whether any profile's skill figures are still the bots': the numbers stay provisional until P13's tester data replaces them all.</summary>
         public bool SkillIsProvisional => Profiles.Any(profile => profile.Skill.Basis == SkillBasis.Bots);
 
         /// <summary>The same profiles and odds under other settings.</summary>
@@ -76,9 +79,9 @@ namespace PuzzleEconomy
 
         private static void RequireFitting(EconomySettings settings, ReadOnlyArray<PlayerProfile> profiles)
         {
-            if (profiles.Count == 0 || profiles.Sum(profile => profile.Share.Value) != PerMille.Whole)
+            if (profiles.Count == 0 || profiles.Count > MaxProfiles || profiles.Sum(profile => profile.Share.Value) != PerMille.Whole)
             {
-                throw new ArgumentException("There is at least one profile, and the profiles' shares add up to the whole.", nameof(profiles));
+                throw new ArgumentException("There are one to eight profiles, and their shares add up to the whole.", nameof(profiles));
             }
 
             if (profiles.Select(profile => profile.Name).Distinct(StringComparer.Ordinal).Count() != profiles.Count || !profiles.All(profile => IsWellFormedName(profile.Name)))
@@ -100,15 +103,25 @@ namespace PuzzleEconomy
 
     /// <summary>
     /// How big a simulation is: players per profile, days from the first UTC day, the seed of every stream, and how many
-    /// threads may play players at once (the result does not depend on it).
+    /// threads may play players at once (the result does not depend on it). A run keeps the gold of every player's every
+    /// day for the medians, so its players a profile times its days are at most <see cref="MaxPlayerDays"/>: with at most
+    /// <see cref="EconomyInputs.MaxProfiles"/> profiles, a run's memory stays within a few hundred megabytes. Build it with
+    /// named arguments.
     /// </summary>
     public sealed record EconomyRun
     {
+        public const int MaxPlayerDays = 1_000_000;
+
         public EconomyRun(int playersPerProfile, int days, Seed seed, UtcDay firstDay, int workers)
         {
             if (playersPerProfile < 1 || days < 1 || workers < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(playersPerProfile), playersPerProfile, "A run has at least one player a profile, one day and one worker.");
+            }
+
+            if ((long)playersPerProfile * days > MaxPlayerDays)
+            {
+                throw new ArgumentOutOfRangeException(nameof(days), days, "A run's players a profile times its days are at most a million.");
             }
 
             PlayersPerProfile = playersPerProfile;
@@ -129,10 +142,10 @@ namespace PuzzleEconomy
         public int Workers { get; }
 
         /// <summary>The same run with other numbers of players and days.</summary>
-        public EconomyRun Sized(int playersPerProfile, int days) => new EconomyRun(playersPerProfile, days, Seed, FirstDay, Workers);
+        public EconomyRun Sized(int playersPerProfile, int days) => new EconomyRun(playersPerProfile: playersPerProfile, days: days, seed: Seed, firstDay: FirstDay, workers: Workers);
 
         /// <summary>The same run on another number of workers.</summary>
-        public EconomyRun WithWorkers(int workers) => new EconomyRun(PlayersPerProfile, Days, Seed, FirstDay, workers);
+        public EconomyRun WithWorkers(int workers) => new EconomyRun(playersPerProfile: PlayersPerProfile, days: Days, seed: Seed, firstDay: FirstDay, workers: workers);
     }
 
     /// <summary>One profile's players, summed: totals of every metric, and the gold earned on every active day, sorted.</summary>

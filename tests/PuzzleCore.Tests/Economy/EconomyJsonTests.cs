@@ -67,6 +67,8 @@ namespace PuzzleCore.Tests.Economy
         [InlineData("\"profiles\": \"economy.profiles.json\"", "\"profiles\": \"../economy.profiles.json\"", "$.data.profiles")]
         [InlineData("\"whenTaught\": 3", "\"whenTaught\": 4", "$.insight.whenTaught")]
         [InlineData("\"freeSparesTo\": 11", "\"freeSparesTo\": 4", "$.onboarding.freeSparesTo")]
+        [InlineData("\"playersPerProfile\": 1000,", "\"playersPerProfile\": 5000,", "$.run.playersPerProfile")]
+        [InlineData("\"sweepDays\": 90,", "\"sweepDays\": 3000,", "$.run.sweepPlayersPerProfile")]
         public void A_settings_mistake_is_reported_at_its_path(string committed, string changed, string path)
         {
             Assert.Contains(committed, SettingsText, StringComparison.Ordinal);
@@ -103,6 +105,21 @@ namespace PuzzleCore.Tests.Economy
         public void A_file_that_is_no_profiles_file_is_refused(string text)
         {
             Assert.IsType<EconomyReadResult<ReadOnlyArray<PlayerProfile>>.Invalid>(EconomyJson.ReadProfiles(text));
+        }
+
+        [Fact]
+        public void A_profiles_file_holds_at_most_eight_profiles()
+        {
+            // The committed file's four profiles, three times over.
+            const string Opening = "\"profiles\": [";
+            int start = ProfilesText.IndexOf(Opening, StringComparison.Ordinal) + Opening.Length;
+            int end = ProfilesText.LastIndexOf(']');
+            string items = ProfilesText.Substring(start, end - start);
+            string twelve = ProfilesText.Insert(end, "," + items + "," + items);
+
+            var invalid = Assert.IsType<EconomyReadResult<ReadOnlyArray<PlayerProfile>>.Invalid>(EconomyJson.ReadProfiles(twelve));
+
+            Assert.Contains(invalid.Problems, problem => problem.Path == "$.profiles" && problem.Message == "expected one to eight profiles");
         }
 
         [Fact]

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using PuzzleClient;
 using PuzzleCore;
@@ -28,10 +29,12 @@ namespace PuzzleEconomy
     /// <item>N, K24's rewarded-ad day limit: the smallest N whose interstitials stay at least
     /// <see cref="InterstitialsKeptPerMille"/> of those with no limit, for the population. The limit spares the players who
     /// choose rewarded ads; the test keeps the interstitials it costs small.</item>
-    /// <item>Lives: the starting maximum and refill if they pass, otherwise the passing variant nearest them: a block (no
+    /// <item>Lives: the starting maximum and refill if they pass, otherwise the passing variant nearest them on the sweep's
+    /// grid, which always holds the starting values: a block (no
     /// life left at a new level) on at most <see cref="BlockedDaysMixPerMille"/> of the population's campaign days and
     /// <see cref="BlockedDaysProfilePerMille"/> of any profile's. Lives pace a run of fails, and should not stop a day's play.</item>
-    /// <item>Insight charges: the starting rules if they pass, otherwise the passing variant nearest them: a wanted peek
+    /// <item>Insight charges: the starting rules if they pass, otherwise the passing variant nearest them on the sweep's
+    /// grid, which always holds the starting rules: a wanted peek
     /// finds a charge at least <see cref="PeekFoundPerMille"/> of the time, and at most <see cref="PeekedWinsPerMille"/> of
     /// covered wins used one (scarce but reachable, Q105).</item>
     /// <item>Gold packs: the smallest holds <see cref="SparesInSmallestPack"/> spares (the brief's anchor: a spare costs
@@ -65,6 +68,7 @@ namespace PuzzleEconomy
 
         private const int GoldStep = 50;
         private const int NoLimit = 6;
+        private const int SecondsPerMinute = 60;
 
         private static readonly int[] LivesMaxima = { 3, 4, 5, 6, 7, 8 };
         private static readonly int[] RefillMinutes = { 15, 20, 30, 45, 60 };
@@ -80,7 +84,7 @@ namespace PuzzleEconomy
         /// <summary>The base run on <paramref name="baseRun"/>, then the sweeps on <paramref name="sweepRun"/>, and the numbers.</summary>
         public static Derivation Run(EconomyInputs inputs, EconomyRun baseRun, EconomyRun sweepRun)
         {
-            if (!inputs.Profiles.Any(profile => string.Equals(profile.Name, ReferenceProfile, StringComparison.Ordinal)))
+            if (!HasReferenceProfile(inputs))
             {
                 throw new ArgumentException("The profiles include the reference profile, " + ReferenceProfile + ".", nameof(inputs));
             }
@@ -97,6 +101,10 @@ namespace PuzzleEconomy
             numbers.Add(BindingCaps(result));
             return new Derivation(result, ReadOnlyArray.Of(limit, lives, insight), ReadOnlyArray.CopyOf(numbers));
         }
+
+        /// <summary>Whether the profiles include <see cref="ReferenceProfile"/>, whose figures the packs, the starter pack and the skin read.</summary>
+        public static bool HasReferenceProfile(EconomyInputs inputs) =>
+            inputs.Profiles.Any(profile => string.Equals(profile.Name, ReferenceProfile, StringComparison.Ordinal));
 
         /// <summary>Gold earned by play per active day (never bought gold), in thousandths.</summary>
         public static long GoldEarnedPerActiveDayThousandths(ProfileResult profile) =>
@@ -133,9 +141,12 @@ namespace PuzzleEconomy
 
         private static Sweep RewardedAdDayLimitSweep(EconomyInputs inputs, EconomyRun run)
         {
-            var results = Enumerable.Range(1, NoLimit)
-                .Select(ads => (Ads: ads, Result: EconomySim.Run(inputs.With(inputs.Settings with { RewardedAdDayLimit = new RewardedAdDayLimit(ads) }), run)))
-                .ToList();
+            var results = new List<(int Ads, EconomyResult Result)>();
+            for (int ads = 1; ads <= NoLimit; ads++)
+            {
+                results.Add((ads, EconomySim.Run(inputs.With(inputs.Settings with { RewardedAdDayLimit = new RewardedAdDayLimit(ads) }), run)));
+            }
+
             long unlimited = results[NoLimit - 1].Result.MixPerCampaignDayThousandths(Metric.Interstitials);
             var rows = results.Select(variant =>
             {
@@ -157,36 +168,40 @@ namespace PuzzleEconomy
         private static Sweep LivesSweep(EconomyInputs inputs, EconomyRun run)
         {
             LivesRules start = inputs.Settings.Lives;
-            var variants = LivesMaxima.SelectMany(max => RefillMinutes.Select(minutes => (Max: max, Minutes: minutes))).ToList();
-            var rows = new List<(int Max, int Minutes, bool Passes, string Figures)>();
-            foreach ((int max, int minutes) in variants)
+            int[] maxima = GridWith(LivesMaxima, start.Max);
+            long[] refills = GridWith(RefillMinutes.Select(minutes => (long)minutes * SecondsPerMinute), start.Refill.Seconds);
+            var rows = new List<(int Max, long Refill, bool Passes, string Figures)>();
+            foreach (int max in maxima)
             {
-                var lives = new LivesRules(max, Duration.FromMinutes(minutes), start.StartWhenWon, start.LifeAdsPerDay);
-                EconomyResult result = EconomySim.Run(inputs.With(inputs.Settings with { Lives = lives }), run);
-                long mix = result.MixShareOf(Metric.BlockedDays, Metric.CampaignDays);
-                long worst = result.Profiles.Max(profile => profile.ShareOf(Metric.BlockedDays, Metric.CampaignDays));
-                bool passes = mix <= BlockedDaysMixPerMille && worst <= BlockedDaysProfilePerMille;
-                string figures = string.Concat(
-                    "blocked campaign days ", Number((int)mix), "‰ (", string.Join(", ", result.Profiles.Select(profile =>
-                        profile.Profile.Name + " " + Number((int)profile.ShareOf(Metric.BlockedDays, Metric.CampaignDays)) + "‰")),
-                    "); attempts lost per campaign day ", Thousandths(result.MixPerCampaignDayThousandths(Metric.AttemptsLostToBlocks)),
-                    "; life ads per campaign day ", Thousandths(result.MixPerCampaignDayThousandths(Metric.LifeAds)));
-                rows.Add((max, minutes, passes, figures));
+                foreach (long refill in refills)
+                {
+                    var lives = new LivesRules(max: max, refill: new Duration(refill), startWhenWon: start.StartWhenWon, lifeAdsPerDay: start.LifeAdsPerDay);
+                    EconomyResult result = EconomySim.Run(inputs.With(inputs.Settings with { Lives = lives }), run);
+                    long mix = result.MixShareOf(Metric.BlockedDays, Metric.CampaignDays);
+                    long worst = result.Profiles.Max(profile => profile.ShareOf(Metric.BlockedDays, Metric.CampaignDays));
+                    bool passes = mix <= BlockedDaysMixPerMille && worst <= BlockedDaysProfilePerMille;
+                    string figures = string.Concat(
+                        "blocked campaign days ", Number((int)mix), "‰ (", string.Join(", ", result.Profiles.Select(profile =>
+                            profile.Profile.Name + " " + Number((int)profile.ShareOf(Metric.BlockedDays, Metric.CampaignDays)) + "‰")),
+                        "); attempts lost per campaign day ", Thousandths(result.MixPerCampaignDayThousandths(Metric.AttemptsLostToBlocks)),
+                        "; life ads per campaign day ", Thousandths(result.MixPerCampaignDayThousandths(Metric.LifeAds)));
+                    rows.Add((max, refill, passes, figures));
+                }
             }
 
-            int startMinutes = (int)(start.Refill.Seconds / 60);
-            var chosen = rows.Where(row => row.Passes)
-                .OrderBy(row => Math.Abs(Array.IndexOf(LivesMaxima, row.Max) - Array.IndexOf(LivesMaxima, start.Max))
-                    + Math.Abs(Array.IndexOf(RefillMinutes, row.Minutes) - Array.IndexOf(RefillMinutes, startMinutes)))
+            int startMax = Array.IndexOf(maxima, start.Max);
+            int startRefill = Array.IndexOf(refills, start.Refill.Seconds);
+            string chosen = rows.Where(row => row.Passes)
+                .OrderBy(row => Math.Abs(Array.IndexOf(maxima, row.Max) - startMax) + Math.Abs(Array.IndexOf(refills, row.Refill) - startRefill))
                 .ThenByDescending(row => row.Max)
-                .ThenBy(row => row.Minutes)
-                .Select(row => Number(row.Max) + " lives, one back every " + Number(row.Minutes) + " minutes")
+                .ThenBy(row => row.Refill)
+                .Select(row => Number(row.Max) + " lives, one back every " + RefillName(row.Refill))
                 .FirstOrDefault() ?? "none of the variants passes";
             return new Sweep(
                 "lives",
-                "the starting maximum and refill if they pass, else the passing variant nearest them: blocked days at most "
-                + Number(BlockedDaysMixPerMille) + "‰ of the population's campaign days and " + Number(BlockedDaysProfilePerMille) + "‰ of any profile's",
-                ReadOnlyArray.CopyOf(rows.Select(row => new SweepRow(Number(row.Max) + " lives, " + Number(row.Minutes) + " min", row.Passes, row.Figures))),
+                "the starting maximum and refill if they pass, else the passing variant nearest them on the grid (3-8 lives, 15-60 minutes, and the starting values): "
+                + "blocked days at most " + Number(BlockedDaysMixPerMille) + "‰ of the population's campaign days and " + Number(BlockedDaysProfilePerMille) + "‰ of any profile's",
+                ReadOnlyArray.CopyOf(rows.Select(row => new SweepRow(Number(row.Max) + " lives, " + RefillShortName(row.Refill), row.Passes, row.Figures))),
                 chosen);
         }
 
@@ -194,13 +209,14 @@ namespace PuzzleEconomy
         {
             InsightRules start = inputs.Settings.Insight;
             var rows = new List<(InsightRules Rules, bool Passes, string Figures)>();
-            foreach (int max in ChargeMaxima)
+            foreach (int max in GridWith(ChargeMaxima, start.Max))
             {
-                foreach (int perWins in CoveredWinsPerCharge)
+                foreach (int perWins in GridWith(CoveredWinsPerCharge, start.CoveredWinsPerCharge))
                 {
-                    foreach (int perDaily in ChargesPerDaily)
+                    foreach (int perDaily in GridWith(ChargesPerDaily, start.PerDailySolved))
                     {
-                        var rules = new InsightRules(Math.Min(start.WhenTaught, max), perWins, perDaily, max, start.TaughtAtLevel);
+                        var rules = new InsightRules(
+                            whenTaught: Math.Min(start.WhenTaught, max), coveredWinsPerCharge: perWins, perDailySolved: perDaily, max: max, taughtAtLevel: start.TaughtAtLevel);
                         EconomyResult result = EconomySim.Run(inputs.With(inputs.Settings with { Insight = rules }), run);
                         long found = PeekFound(result);
                         long peeked = result.MixShareOf(Metric.CoveredLevelsWonAfterPeek, Metric.CoveredLevelsWon);
@@ -221,7 +237,8 @@ namespace PuzzleEconomy
                 .FirstOrDefault() ?? "none of the variants passes";
             return new Sweep(
                 "Insight charges",
-                "the starting rules if they pass, else the passing variant nearest them: a wanted peek finds a charge at least "
+                "the starting rules if they pass, else the passing variant nearest them on the grid (at most 2-4 charges, 2-5 covered wins a charge, "
+                + "0-1 a daily, and the starting rules): a wanted peek finds a charge at least "
                 + Number(PeekFoundPerMille) + "‰ of the time, and at most " + Number(PeekedWinsPerMille) + "‰ of covered wins used one, for the population mix",
                 ReadOnlyArray.CopyOf(rows.Select(row => new SweepRow(InsightName(row.Rules), row.Passes, row.Figures))),
                 chosen);
@@ -311,6 +328,15 @@ namespace PuzzleEconomy
                 "a cap binds when it held something back at least " + Number(BindsPerMille) + " times in 1,000 campaign days of some profile");
         }
 
+        /// <summary>A sweep's grid with the starting value added when it is off the grid, in ascending order, so the start is always simulated.</summary>
+        private static T[] GridWith<T>(IEnumerable<T> grid, T start) => grid.Append(start).Distinct().OrderBy(value => value).ToArray();
+
+        private static string RefillName(long seconds) =>
+            seconds % SecondsPerMinute == 0 ? Number(seconds / SecondsPerMinute) + " minutes" : Number(seconds) + " seconds";
+
+        private static string RefillShortName(long seconds) =>
+            seconds % SecondsPerMinute == 0 ? Number(seconds / SecondsPerMinute) + " min" : Number(seconds) + " s";
+
         private static string Days(long gold, long earnedThousandths) => earnedThousandths == 0 ? "-" : Thousandths(gold * PerMille.Whole * PerMille.Whole / earnedThousandths);
 
         private static long PerMilleOf(long part, long whole) => whole == 0 ? 0 : part * PerMille.Whole / whole;
@@ -334,6 +360,8 @@ namespace PuzzleEconomy
             (thousandths / PerMille.Whole).ToString(System.Globalization.CultureInfo.InvariantCulture), ".",
             (thousandths % PerMille.Whole / 10).ToString("00", System.Globalization.CultureInfo.InvariantCulture));
 
-        private static string Number(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+        private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
     }
 }

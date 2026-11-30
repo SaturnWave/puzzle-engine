@@ -135,9 +135,9 @@ namespace PuzzleEconomy
                 }
             }
 
-            if (items.Items.Count == 0)
+            if (items.Items.Count == 0 || items.Items.Count > EconomyInputs.MaxProfiles)
             {
-                root.Report("profiles", "expected at least one profile");
+                root.Report("profiles", "expected one to eight profiles");
             }
 
             return problems.Count > 0
@@ -231,13 +231,28 @@ namespace PuzzleEconomy
                 fields.Report("seed", "expected a seed: a plain decimal 64-bit unsigned integer, as a string");
             }
 
-            if (players is null || days is null || sweepPlayers is null || sweepDays is null || firstDay is null || !seed.TryGet(out Seed found))
+            bool baseFits = FitsInMemory(fields, "playersPerProfile", players, days);
+            bool sweepFits = FitsInMemory(fields, "sweepPlayersPerProfile", sweepPlayers, sweepDays);
+            if (players is null || days is null || sweepPlayers is null || sweepDays is null || firstDay is null || !baseFits || !sweepFits
+                || !seed.TryGet(out Seed found))
             {
                 return null;
             }
 
-            var baseRun = new EconomyRun((int)players.Value, (int)days.Value, found, new UtcDay(firstDay.Value), workers: 1);
-            return (baseRun, baseRun.Sized((int)sweepPlayers.Value, (int)sweepDays.Value));
+            var baseRun = new EconomyRun(playersPerProfile: (int)players.Value, days: (int)days.Value, seed: found, firstDay: new UtcDay(firstDay.Value), workers: 1);
+            return (baseRun, baseRun.Sized(playersPerProfile: (int)sweepPlayers.Value, days: (int)sweepDays.Value));
+        }
+
+        /// <summary>Whether a run's players a profile times its days stay within <see cref="EconomyRun.MaxPlayerDays"/>; reported at the players' field when not.</summary>
+        private static bool FitsInMemory(JsonFields fields, string playersField, long? players, long? days)
+        {
+            if (players is null || days is null || players.Value * days.Value <= EconomyRun.MaxPlayerDays)
+            {
+                return true;
+            }
+
+            fields.Report(playersField, "expected at most 1000000 player-days a run: the players a profile times the days");
+            return false;
         }
 
         private static GoldRewards? Rewards(JsonFields? fields, List<FileProblem> problems)
@@ -271,7 +286,7 @@ namespace PuzzleEconomy
                 return null;
             }
 
-            return Built(fields, "streak", () => new GoldRewards(plain.Value, covered.Value, perStar.Value, daily.Value, ReadOnlyArray.CopyOf(rewards)));
+            return Built(fields, "streak", () => new GoldRewards(plainWin: plain.Value, coveredWin: covered.Value, perStar: perStar.Value, dailyLot: daily.Value, streak: ReadOnlyArray.CopyOf(rewards)));
         }
 
         private static GoldPrices? Prices(JsonFields? fields)
@@ -302,7 +317,7 @@ namespace PuzzleEconomy
             fields.RejectUnknownFields();
             return max is null || refill is null || start is null || lifeAds is null
                 ? null
-                : new LivesRules((int)max.Value, Duration.FromMinutes((int)refill.Value), start.Value, (int)lifeAds.Value);
+                : new LivesRules(max: (int)max.Value, refill: Duration.FromMinutes((int)refill.Value), startWhenWon: start.Value, lifeAdsPerDay: (int)lifeAds.Value);
         }
 
         private static InsightRules? Insight(JsonFields? fields)
@@ -323,7 +338,7 @@ namespace PuzzleEconomy
                 return null;
             }
 
-            return Built(fields, "whenTaught", () => new InsightRules((int)whenTaught.Value, (int)perWins.Value, (int)perDaily.Value, (int)max.Value, taughtAt.Value));
+            return Built(fields, "whenTaught", () => new InsightRules(whenTaught: (int)whenTaught.Value, coveredWinsPerCharge: (int)perWins.Value, perDailySolved: (int)perDaily.Value, max: (int)max.Value, taughtAtLevel: taughtAt.Value));
         }
 
         private static OnboardingRules? Onboarding(JsonFields? fields)
@@ -345,7 +360,7 @@ namespace PuzzleEconomy
                 return null;
             }
 
-            return Built(fields, "freeSparesTo", () => new OnboardingRules(failOffer.Value, sparesFrom.Value, sparesTo.Value, (int)spares.Value, ends.Value, daily.Value));
+            return Built(fields, "freeSparesTo", () => new OnboardingRules(failOfferFrom: failOffer.Value, freeSparesFrom: sparesFrom.Value, freeSparesTo: sparesTo.Value, freeSpares: (int)spares.Value, endsWhenWon: ends.Value, dailyOpensWhenWon: daily.Value));
         }
 
         private static Products? ProductsOf(JsonFields? fields, List<FileProblem> problems)
@@ -516,7 +531,7 @@ namespace PuzzleEconomy
             fields.RejectUnknownFields();
             return activeDays is null || sessions is null || attempts is null || quit is null || plainSeconds is null || coveredSeconds is null
                 ? null
-                : new PlayHabits(activeDays.Value, sessions, attempts, quit.Value, new Duration(plainSeconds.Value), new Duration(coveredSeconds.Value));
+                : new PlayHabits(ActiveDays: activeDays.Value, SessionsPerDay: sessions, AttemptsPerSession: attempts, QuitAfterFail: quit.Value, PlainAttempt: new Duration(plainSeconds.Value), CoveredAttempt: new Duration(coveredSeconds.Value));
         }
 
         private static OfferTakeUp? OffersOf(JsonFields? fields)
@@ -549,7 +564,7 @@ namespace PuzzleEconomy
             fields.RejectUnknownFields();
             return daily is null || tries is null || lifeAd is null || peek is null || skin is null || reserve is null
                 ? null
-                : new MetaHabits(daily.Value, (int)tries.Value, lifeAd.Value, peek.Value, skin.Value, reserve.Value);
+                : new MetaHabits(Daily: daily.Value, DailyTries: (int)tries.Value, LifeAd: lifeAd.Value, PeekOnRetry: peek.Value, Skin: skin.Value, SkinReserve: reserve.Value);
         }
 
         private static Spending? SpendingOf(JsonFields? fields)
@@ -579,7 +594,7 @@ namespace PuzzleEconomy
                     fields.RejectUnknownFields();
                     return starter is null || topUp is null || below is null || pack is null || perMonth is null || removeAds is null || after is null
                         ? null
-                        : new Spending(Purchasing.Payer, starter.Value, topUp.Value, below.Value, (int)pack.Value, (int)perMonth.Value, removeAds.Value, (int)after.Value);
+                        : new Spending(Purchasing: Purchasing.Payer, Starter: starter.Value, TopUp: topUp.Value, TopUpBelow: below.Value, PackIndex: (int)pack.Value, PurchasesPer30Days: (int)perMonth.Value, RemoveAds: removeAds.Value, RemoveAdsAfterInterstitials: (int)after.Value);
                 default:
                     fields.Report("purchasing", "expected \"none\" or \"payer\"");
                     fields.RejectUnknownFields();

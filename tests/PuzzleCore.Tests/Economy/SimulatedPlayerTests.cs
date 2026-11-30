@@ -19,6 +19,20 @@ namespace PuzzleCore.Tests.Economy
         /// <summary>The bot fails every first attempt, always with a near miss of Yes.</summary>
         private static readonly BotRuns FailsWithNearMiss = Runs(nearMiss: 200);
 
+        /// <summary>Onboarding that ends when level 150 is won: the last of day 4 at 30 levels a day, past the first 72 hours.</summary>
+        private static readonly EconomySettings LateOnboarding = Settings with
+        {
+            Onboarding = new OnboardingRules(
+                failOfferFrom: new LevelNumber(12), freeSparesFrom: new LevelNumber(5), freeSparesTo: new LevelNumber(11), freeSpares: 2,
+                endsWhenWon: new LevelNumber(150), dailyOpensWhenWon: new LevelNumber(20)),
+        };
+
+        /// <summary>Many lives, so no block stops a day.</summary>
+        private static readonly EconomySettings ManyLives = Settings with
+        {
+            Lives = new LivesRules(max: 100, refill: Duration.FromMinutes(30), startWhenWon: new LevelNumber(20), lifeAdsPerDay: 3),
+        };
+
         [Fact]
         public void A_day_of_won_levels_earns_their_gold_and_stars_and_shows_no_interstitial_in_onboarding()
         {
@@ -88,7 +102,7 @@ namespace PuzzleCore.Tests.Economy
         public void Life_ads_stop_at_the_days_life_ad_limit()
         {
             // With one life ad a day, level 26 gets its life from an ad and level 27's card offers none: 8 attempts are lost.
-            EconomySettings oneLifeAd = Settings with { Lives = new LivesRules(5, Duration.FromMinutes(30), new LevelNumber(20), 1) };
+            EconomySettings oneLifeAd = Settings with { Lives = new LivesRules(max: 5, refill: Duration.FromMinutes(30), startWhenWon: new LevelNumber(20), lifeAdsPerDay: 1) };
             ProfileResult day = OnePlayer(Inputs(
                 Campaign(40, 20, FailsFirst), WinningGreybox, oneLifeAd,
                 Profile(WinningGreybox, play: Habits(attempts: 40), estimates: RetriesWin, meta: NoMeta with { LifeAd = new PerMille(PerMille.Whole) })));
@@ -118,6 +132,7 @@ namespace PuzzleCore.Tests.Economy
             Assert.Equal(2, day.Total(Metric.RewardedAds));
             Assert.Equal(2, day.Total(Metric.AdOffers));
             Assert.Equal(2, day.Total(Metric.AdsWithheldPerSession));
+            Assert.Equal((1, 1, 0), (day.Total(Metric.DaysWithRewardedAds1), day.Total(Metric.DaysWithRewardedAds2), day.Total(Metric.DaysWithRewardedAds3)));
             Assert.Equal(4, day.Total(Metric.SpareOffers));
             Assert.Equal(4, day.Total(Metric.FailScreens));
             Assert.Equal(1, day.Total(Metric.FailScreensWithheldByCap));
@@ -135,7 +150,7 @@ namespace PuzzleCore.Tests.Economy
             // 500 gold after 20 three-star wins. Levels 21-23: a spare at 150 each wins (1 star: 15 gold), leaving 95. Level
             // 24: the fourth screen sells a spare the player cannot pay. Levels 24-31 are won on retries, and level 32's first
             // attempt is the 40th. 500 - 450 + 11 x 15 = 215 gold at the end. Lives are many, so none blocks.
-            EconomySettings manyLives = Settings with { Lives = new LivesRules(100, Duration.FromMinutes(30), new LevelNumber(20), 3) };
+            EconomySettings manyLives = Settings with { Lives = new LivesRules(max: 100, refill: Duration.FromMinutes(30), startWhenWon: new LevelNumber(20), lifeAdsPerDay: 3) };
             ProfileResult day = OnePlayer(Inputs(
                 Campaign(40, 20, FailsWithNearMiss), WinningGreybox, manyLives,
                 Profile(
@@ -154,6 +169,30 @@ namespace PuzzleCore.Tests.Economy
             Assert.Equal(8, day.Total(Metric.FailScreensWithheldByCap));
             Assert.Equal(4, day.Total(Metric.AdOffers));
             Assert.Equal(0, day.Total(Metric.FailScreenAds));
+        }
+
+        [Fact]
+        public void No_rewarded_ad_is_offered_before_the_first_game_ends_at_the_first_won_level()
+        {
+            // With the fail offer open from level 1, level 1's first attempt fails with a near miss: the screen sells the
+            // spare, but no ad, as the first game ends only at the first won level (Q97). Level 2's fail, after that win,
+            // gets the ad, which the player watches and wins with.
+            EconomySettings offerFromTheStart = Settings with
+            {
+                Onboarding = new OnboardingRules(failOfferFrom: new LevelNumber(1), freeSparesFrom: new LevelNumber(5), freeSparesTo: new LevelNumber(11), freeSpares: 0, endsWhenWon: new LevelNumber(20), dailyOpensWhenWon: new LevelNumber(20)),
+            };
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(10, 0, FailsWithNearMiss), WinningGreybox, offerFromTheStart,
+                Profile(
+                    WinningGreybox,
+                    play: Habits(attempts: 3),
+                    offers: NoOffers with { Ad = new PerMille(PerMille.Whole) },
+                    estimates: RetriesWin with { WinAfterSpare = new PerMille(PerMille.Whole) })));
+
+            Assert.Equal(1, day.Total(Metric.AdsWithheldFirstGame));
+            Assert.Equal(1, day.Total(Metric.FailScreenAds));
+            Assert.Equal(1, day.Total(Metric.AdOffers));
+            Assert.Equal(2, day.Total(Metric.LevelsWon));
         }
 
         [Fact]
@@ -177,7 +216,7 @@ namespace PuzzleCore.Tests.Economy
             // From level 21 every level is covered, every first attempt fails and every retry wins and wants a peek. The
             // first fail teaches Insight with 3 charges; the retries of levels 21-24 peek with them (the third covered win
             // adds one); levels 25 and 26 want a peek with none held, and the sixth covered win adds one more.
-            EconomySettings manyLives = Settings with { Lives = new LivesRules(100, Duration.FromMinutes(30), new LevelNumber(20), 3) };
+            EconomySettings manyLives = Settings with { Lives = new LivesRules(max: 100, refill: Duration.FromMinutes(30), startWhenWon: new LevelNumber(20), lifeAdsPerDay: 3) };
             ProfileResult day = OnePlayer(Inputs(
                 Campaign(40, 20, FailsFirst, LevelKind.Think), WinningGreybox, manyLives,
                 Profile(WinningGreybox, play: Habits(attempts: 32), estimates: RetriesWin, meta: NoMeta with { PeekOnRetry = new PerMille(PerMille.Whole) })));
@@ -199,7 +238,7 @@ namespace PuzzleCore.Tests.Economy
             ProfileResult taught = OnePlayer(Inputs(Campaign(30, 30, AlwaysWins), WinningGreybox, null, Profile(WinningGreybox, play: Habits(attempts: 30))));
 
             // Covered wins from level 1 with Insight taught at level 1: every third win earns a charge the player cannot hold.
-            EconomySettings taughtAtOnce = Settings with { Insight = new InsightRules(3, 3, 1, 3, new LevelNumber(1)) };
+            EconomySettings taughtAtOnce = Settings with { Insight = new InsightRules(whenTaught: 3, coveredWinsPerCharge: 3, perDailySolved: 1, max: 3, taughtAtLevel: new LevelNumber(1)) };
             ProfileResult capped = OnePlayer(Inputs(Campaign(30, 0, AlwaysWins, LevelKind.Think), WinningGreybox, taughtAtOnce, Profile(WinningGreybox, play: Habits(attempts: 9))));
 
             Assert.Equal((1, 3), (taught.Total(Metric.InsightTaught), taught.Total(Metric.InsightCharges)));
@@ -208,27 +247,52 @@ namespace PuzzleCore.Tests.Economy
         }
 
         [Fact]
-        public void The_daily_opens_once_level_20_is_won_and_its_seventh_solve_pays_the_first_streak_reward()
+        public void The_daily_opens_once_level_20_is_won_and_its_seventh_solve_pays_the_first_streak_reward_once()
         {
-            // Day 0 wins the whole 25-level campaign; the daily opens then, so days 1-7 each solve it first time.
-            ProfileResult week = OnePlayer(
-                Inputs(Campaign(25, 25, AlwaysWins), WinningGreybox, null,
-                    Profile(WinningGreybox, play: Habits(attempts: 25), meta: NoMeta with { Daily = new PerMille(PerMille.Whole) })),
-                days: 8);
+            // Day 0 wins the whole campaign, exactly levels 1-20; the daily opens then, so days 1-8 each solve it first
+            // time. The seventh solve pays the 7-day total; the eighth pays no total again.
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(20, 20, AlwaysWins), WinningGreybox, null,
+                    Profile(WinningGreybox, play: Habits(attempts: 20), meta: NoMeta with { Daily = new PerMille(PerMille.Whole) })),
+                days: 9);
 
-            Assert.Equal(7, week.Total(Metric.DailyPlayed));
-            Assert.Equal(7, week.Total(Metric.DailySolved));
-            Assert.Equal(7, week.Total(Metric.DailySolvedFirstTry));
-            Assert.Equal(210, week.Total(Metric.GoldFromDaily));
-            Assert.Equal(1, week.Total(Metric.StreakRewards));
-            Assert.Equal(100, week.Total(Metric.GoldFromStreak));
-            Assert.Equal(8, week.Total(Metric.ActiveDays));
-            Assert.Equal(1, week.Total(Metric.CampaignDays));
+            Assert.Equal(8, days.Total(Metric.DailyPlayed));
+            Assert.Equal(8, days.Total(Metric.DailySolved));
+            Assert.Equal(8, days.Total(Metric.DailySolvedFirstTry));
+            Assert.Equal(240, days.Total(Metric.GoldFromDaily));
+            Assert.Equal(1, days.Total(Metric.StreakRewards));
+            Assert.Equal(100, days.Total(Metric.GoldFromStreak));
+            Assert.Equal(9, days.Total(Metric.ActiveDays));
+            Assert.Equal(1, days.Total(Metric.CampaignDays));
 
-            // Day 0 earned 25 x 25 gold in the campaign; days 1-6 the daily's 30, and day 7 its 30 and the streak's 100.
-            Assert.Equal(new[] { 625 }, week.GoldEarnedByCampaignDay);
-            Assert.Equal(625_000, week.GoldEarnedPerCampaignDayThousandths);
-            Assert.Equal(new[] { 30, 30, 30, 30, 30, 30, 130, 625 }, week.GoldEarnedByActiveDay);
+            // Day 0 earned 20 x 25 gold in the campaign; days 1-6 and 8 the daily's 30, and day 7 its 30 and the streak's 100.
+            Assert.Equal(new[] { 500 }, days.GoldEarnedByCampaignDay);
+            Assert.Equal(500_000, days.GoldEarnedPerCampaignDayThousandths);
+            Assert.Equal(new[] { 30, 30, 30, 30, 30, 30, 30, 130, 500 }, days.GoldEarnedByActiveDay);
+        }
+
+        [Theory]
+        [InlineData(1, true)]
+        [InlineData(3, false)]
+        [InlineData(6, false)]
+        public void The_rewarded_ad_day_limit_ends_the_days_interstitials_from_its_nth_ad(int limit, bool cuts)
+        {
+            // One session a day: from level 21 each first attempt fails with a near miss, and the session's first two fails
+            // are rescued by a watched ad, so a day holds at most 2 rewarded ads. From day 3 interstitials may show; with
+            // N = 1 the day's first ad ends them, while N = 3 or more is never reached.
+            EconomySettings withLimit = Settings with { RewardedAdDayLimit = new RewardedAdDayLimit(limit) };
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(400, 20, FailsWithNearMiss), WinningGreybox, withLimit,
+                    Profile(
+                        WinningGreybox,
+                        play: Habits(attempts: 30),
+                        offers: NoOffers with { Ad = new PerMille(PerMille.Whole) },
+                        estimates: RetriesWin with { WinAfterSpare = new PerMille(PerMille.Whole) })),
+                days: 6);
+
+            Assert.Equal(cuts, days.Total(Metric.SkippedRewardedAdDayLimit) > 0);
+            Assert.Equal(cuts, days.Total(Metric.DaysCutByRewardedAdLimit) > 0);
+            Assert.True(days.Total(Metric.RewardedAds) > 0);
         }
 
         [Fact]
@@ -250,8 +314,8 @@ namespace PuzzleCore.Tests.Economy
             // Remove Ads at the first shop visit (it waits for no interstitial), the starter pack at the first visit after
             // level 20 is won (day 1). Every win after the purchase is skipped for Remove Ads.
             Spending payer = new Spending(
-                Purchasing.Payer, new PerMille(PerMille.Whole), new PerMille(0), new Gold(0), PackIndex: 0, PurchasesPer30Days: 0,
-                new PerMille(PerMille.Whole), RemoveAdsAfterInterstitials: 0);
+                Purchasing: Purchasing.Payer, Starter: new PerMille(PerMille.Whole), TopUp: new PerMille(0), TopUpBelow: new Gold(0), PackIndex: 0, PurchasesPer30Days: 0,
+                RemoveAds: new PerMille(PerMille.Whole), RemoveAdsAfterInterstitials: 0);
             ProfileResult days = OnePlayer(
                 Inputs(Campaign(40, 40, AlwaysWins), WinningGreybox, null, Profile(WinningGreybox, play: Habits(sessions: 2, attempts: 15), spending: payer)),
                 days: 2);
@@ -272,8 +336,8 @@ namespace PuzzleCore.Tests.Economy
             // pay; level 13's, one it cannot. The next day's first shop visit buys the $4.99 pack, whose price alone reaches
             // Remove Ads'; one purchase in 30 days is the payer's limit.
             Spending payer = new Spending(
-                Purchasing.Payer, new PerMille(0), new PerMille(PerMille.Whole), new Gold(150), PackIndex: 1, PurchasesPer30Days: 1,
-                new PerMille(0), RemoveAdsAfterInterstitials: 0);
+                Purchasing: Purchasing.Payer, Starter: new PerMille(0), TopUp: new PerMille(PerMille.Whole), TopUpBelow: new Gold(150), PackIndex: 1, PurchasesPer30Days: 1,
+                RemoveAds: new PerMille(0), RemoveAdsAfterInterstitials: 0);
             ProfileResult days = OnePlayer(
                 Inputs(Campaign(40, 0, FailsWithNearMiss), WinningGreybox, null,
                     Profile(WinningGreybox, play: Habits(sessions: 2, attempts: 14), estimates: RetriesWin, offers: NoOffers with { Spare = new PerMille(PerMille.Whole) }, spending: payer)),
@@ -305,13 +369,260 @@ namespace PuzzleCore.Tests.Economy
         }
 
         [Fact]
+        public void A_skin_is_bought_when_the_gold_held_is_exactly_its_price_and_the_reserve()
+        {
+            // The first session earns 250; the second's shop buys a skin at exactly 250, with no reserve to keep.
+            EconomySettings skinAt250 = Settings with { Prices = Settings.Prices with { Skin = new Gold(250) } };
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(60, 60, AlwaysWins), WinningGreybox, skinAt250,
+                Profile(WinningGreybox, play: Habits(sessions: 2, attempts: 10), meta: NoMeta with { Skin = new PerMille(PerMille.Whole) })));
+
+            Assert.Equal(1, day.Total(Metric.Skins));
+            Assert.Equal(250, day.Total(Metric.EndGold));
+        }
+
+        [Theory]
+        [InlineData(0, false, 2)]
+        [InlineData(1, false, 1)]
+        [InlineData(0, true, 3)]
+        [InlineData(1, true, 2)]
+        [InlineData(2, true, 1)]
+        public void A_rescued_wins_stars_follow_its_peak_by_the_levels_slack_and_the_rescue(int slack, bool rewind, int stars)
+        {
+            // Levels 1-20 are won at three stars (300 gold of stars); level 21's first attempt fails, and the rescue the player
+            // buys wins. The tray was full at the fail, PeakPar plus the slack: a rewind's win peaks there, and a spare's one
+            // bay above. Three stars at PeakPar, two one above it, one otherwise.
+            BotRuns fails = rewind ? Runs(rewind: 200) : Runs(nearMiss: 200);
+            OfferTakeUp buys = rewind ? NoOffers with { Rewind = new PerMille(PerMille.Whole) } : NoOffers with { Spare = new PerMille(PerMille.Whole) };
+            Estimates rescuesWin = Plain with { WinAfterSpare = new PerMille(PerMille.Whole), WinAfterRewind = new PerMille(PerMille.Whole) };
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(40, 20, fails, slack: slack), WinningGreybox, null, Profile(WinningGreybox, play: Habits(attempts: 21), offers: buys, estimates: rescuesWin)));
+
+            Assert.Equal(1, day.Total(Metric.RescuedWins));
+            Assert.Equal(300 + 5 * stars, day.Total(Metric.GoldFromStars));
+        }
+
+        [Fact]
+        public void The_fail_screen_sells_the_rewind_for_an_ad_and_for_gold_at_its_own_price()
+        {
+            // From level 21 every first attempt fails with no near miss and a winnable rewind, so the screen sells the rewind
+            // and its ad grants one. The player watches every ad and buys every rewind, and a rewind always wins (two stars at
+            // slack 1). Levels 21 and 22 take the ad's rewind; levels 23 and 24, after the session's two ads, buy it at 50
+            // gold; level 25's fail, the session's fifth, shows no screen, and its retry wins at one star.
+            // 25 x 10 + 300 + 4 x 10 + 5 - 100 = 495 gold.
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(40, 20, Runs(rewind: 200)), WinningGreybox, null,
+                Profile(
+                    WinningGreybox,
+                    play: Habits(attempts: 26),
+                    offers: NoOffers with { Ad = new PerMille(PerMille.Whole), Rewind = new PerMille(PerMille.Whole) },
+                    estimates: RetriesWin with { WinAfterRewind = new PerMille(PerMille.Whole) })));
+
+            Assert.Equal((2, 2), (day.Total(Metric.FailScreenAds), day.Total(Metric.RewindsBought)));
+            Assert.Equal(100, day.Total(Metric.GoldOnRewinds));
+            Assert.Equal(4, day.Total(Metric.RescuedWins));
+            Assert.Equal((4, 0), (day.Total(Metric.RewindOffers), day.Total(Metric.SpareOffers)));
+            Assert.Equal(300 + (4 * 10) + 5, day.Total(Metric.GoldFromStars));
+            Assert.Equal(495, day.Total(Metric.EndGold));
+            Assert.Equal(25, day.Total(Metric.LevelsWon));
+        }
+
+        [Fact]
+        public void A_second_fail_in_an_attempt_gets_its_own_screen_but_no_second_ad()
+        {
+            // From level 21 every first attempt fails with a near miss and a winnable rewind; the player watches every ad and
+            // buys nothing, and no rescue wins. Level 21: the first screen's ad grants the spare, which fails; the second
+            // screen sells the rewind with no ad, as the attempt has had its one, and the attempt fails; the retry wins.
+            // Level 22 does the same with the session's second ad, on its third and fourth screens. Levels 23-25 show none.
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(40, 20, Runs(nearMiss: 200, rewind: 200)), WinningGreybox, null,
+                Profile(WinningGreybox, play: Habits(attempts: 30), offers: NoOffers with { Ad = new PerMille(PerMille.Whole) }, estimates: RetriesWin)));
+
+            Assert.Equal(2, day.Total(Metric.FailScreenAds));
+            Assert.Equal(2, day.Total(Metric.AdsWithheldPerAttempt));
+            Assert.Equal(4, day.Total(Metric.FailScreens));
+            Assert.Equal(3, day.Total(Metric.FailScreensWithheldByCap));
+            Assert.Equal((5, 0, 0), (day.Total(Metric.FailedAttempts), day.Total(Metric.RescuedWins), day.Total(Metric.RescuesCutShort)));
+            Assert.Equal(25, day.Total(Metric.LevelsWon));
+        }
+
+        [Fact]
+        public void An_attempt_ends_when_its_third_rescue_fails_too()
+        {
+            // Level 21's first attempt fails with a near miss and a winnable rewind; the player buys every rescue with gold, and
+            // none wins. The first screen sells the spare (150), the second and the third the rewind (50 each); the third
+            // rescue's fail ends the attempt, and the retry wins at one star. 500 - 250 + 15 = 265 gold.
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(40, 20, Runs(nearMiss: 200, rewind: 200)), WinningGreybox, null,
+                Profile(
+                    WinningGreybox,
+                    play: Habits(attempts: 22),
+                    offers: NoOffers with { Spare = new PerMille(PerMille.Whole), Rewind = new PerMille(PerMille.Whole) },
+                    estimates: RetriesWin)));
+
+            Assert.Equal((1, 2), (day.Total(Metric.SparesBought), day.Total(Metric.RewindsBought)));
+            Assert.Equal(3, day.Total(Metric.FailScreens));
+            Assert.Equal((1, 1), (day.Total(Metric.RescuesCutShort), day.Total(Metric.FailedAttempts)));
+            Assert.Equal(265, day.Total(Metric.EndGold));
+        }
+
+        [Fact]
+        public void After_the_first_interstitial_three_won_levels_come_between_two_when_levels_take_minutes()
+        {
+            // Thirty won levels a day, each taking five minutes or more, so the 4 minutes between interstitials always pass and
+            // the 3 won levels decide. Level 150, day 4's last, ends onboarding and shows the first interstitial. Day 5: two
+            // levels too few, then one shown, six times (the day's cap); the cap holds back its last 12 levels.
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(400, 400, AlwaysWins), WinningGreybox, LateOnboarding, Profile(WinningGreybox, play: Habits(attempts: 30, attemptSeconds: 400))),
+                days: 6);
+
+            Assert.Equal(149, days.Total(Metric.SkippedOnboarding));
+            Assert.Equal(7, days.Total(Metric.Interstitials));
+            Assert.Equal(12, days.Total(Metric.SkippedTooFewWins));
+            Assert.Equal(0, days.Total(Metric.SkippedTooSoon));
+            Assert.Equal(12, days.Total(Metric.SkippedInterstitialDayLimit));
+        }
+
+        [Fact]
+        public void A_payer_buys_Remove_Ads_once_it_has_seen_its_number_of_interstitials()
+        {
+            // As above, with a payer who buys Remove Ads at a shop visit once it has seen 7 interstitials: day 4 shows the
+            // first and day 5 six more, so day 6's visit buys it, and none of day 6's 30 levels shows one.
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(400, 400, AlwaysWins), WinningGreybox, LateOnboarding,
+                    Profile(WinningGreybox, play: Habits(attempts: 30, attemptSeconds: 400), spending: Payer(removeAds: PerMille.Whole, removeAdsAfterInterstitials: 7))),
+                days: 7);
+
+            Assert.Equal(1, days.Total(Metric.RemoveAdsBought));
+            Assert.Equal(499, days.Total(Metric.Spend));
+            Assert.Equal(7, days.Total(Metric.Interstitials));
+            Assert.Equal(30, days.Total(Metric.SkippedAdsRemoved));
+        }
+
+        [Fact]
+        public void A_payer_whose_spending_removed_ads_does_not_buy_Remove_Ads()
+        {
+            // Remove Ads costs $1.99 here, the starter pack's price. Four levels a day: level 20, won on day 4, ends onboarding
+            // and shows the first interstitial. Day 5's shop visit buys the starter pack, whose $1.99 removes the ads by spend,
+            // so the payer, who would buy Remove Ads after one interstitial, has no ads left to remove.
+            EconomySettings removeAdsAtStarterPrice = Settings with
+            {
+                Products = new Products(Settings.Products.GoldPacks, Settings.Products.Starter, Usd(199), Settings.Products.SkinsForGold),
+            };
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(40, 40, AlwaysWins), WinningGreybox, removeAdsAtStarterPrice,
+                    Profile(WinningGreybox, play: Habits(attempts: 4), spending: Payer(starter: PerMille.Whole, removeAds: PerMille.Whole, removeAdsAfterInterstitials: 1))),
+                days: 6);
+
+            Assert.Equal((1, 1), (days.Total(Metric.StarterPacks), days.Total(Metric.AdsRemovedBySpend)));
+            Assert.Equal(1, days.Total(Metric.Interstitials));
+            Assert.Equal(0, days.Total(Metric.RemoveAdsBought));
+            Assert.Equal(199, days.Total(Metric.Spend));
+        }
+
+        [Fact]
+        public void A_payer_tops_up_no_more_often_than_its_limit_in_30_days()
+        {
+            // Every level fails first with a near miss and wins its retry (15 gold); the player buys every spare it can pay,
+            // and no spare wins, so it spends faster than it earns. Once it has run out it tops up with the $4.99 pack; run
+            // out again within 30 days, it waits for them to pass before its second top-up.
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(400, 0, FailsWithNearMiss), WinningGreybox, ManyLives,
+                    Profile(
+                        WinningGreybox,
+                        play: Habits(attempts: 14),
+                        offers: NoOffers with { Spare = new PerMille(PerMille.Whole) },
+                        estimates: RetriesWin,
+                        spending: Payer(topUp: PerMille.Whole, topUpBelow: 150, packIndex: 1, purchasesPer30Days: 1))),
+                days: 45);
+
+            Assert.Equal(2, days.Total(Metric.GoldPacks));
+            Assert.Equal(998, days.Total(Metric.Spend));
+        }
+
+        [Fact]
+        public void The_starter_pack_appears_at_the_first_shop_visit_once_level_20_is_won()
+        {
+            // The campaign is levels 1-20, all won in the first session; the second session's shop visit sells the starter pack.
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(20, 20, AlwaysWins), WinningGreybox, null,
+                Profile(WinningGreybox, play: Habits(sessions: 2, attempts: 20), spending: Payer(starter: PerMille.Whole))));
+
+            Assert.Equal(1, day.Total(Metric.StarterPacks));
+            Assert.Equal(199, day.Total(Metric.Spend));
+            Assert.Equal((20 * 25) + 600, day.Total(Metric.EndGold));
+        }
+
+        [Fact]
+        public void No_life_goes_before_lives_start()
+        {
+            // Levels 1-10 each fail first and win their retry, before level 20 is won: no life is spent.
+            ProfileResult day = OnePlayer(Inputs(Campaign(30, 0, FailsFirst), WinningGreybox, null, Profile(WinningGreybox, play: Habits(attempts: 20), estimates: RetriesWin)));
+
+            Assert.Equal((10, 10), (day.Total(Metric.FailedAttempts), day.Total(Metric.LevelsWon)));
+            Assert.Equal(0, day.Total(Metric.LivesSpent));
+        }
+
+        [Fact]
+        public void A_day_blocked_at_its_first_attempt_is_still_a_campaign_day()
+        {
+            // One life, back after three days. Day 0 wins levels 1-20, loses the life on level 21 and wins its retry, then
+            // level 22 is blocked. Day 1 is blocked at its first attempt: a campaign day the player could not play.
+            EconomySettings oneSlowLife = Settings with
+            {
+                Lives = new LivesRules(max: 1, refill: Duration.FromDays(3), startWhenWon: new LevelNumber(20), lifeAdsPerDay: 3),
+            };
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(40, 20, FailsFirst), WinningGreybox, oneSlowLife, Profile(WinningGreybox, play: Habits(attempts: 30), estimates: RetriesWin)),
+                days: 2);
+
+            Assert.Equal((2, 2, 2), (days.Total(Metric.CampaignDays), days.Total(Metric.BlockedDays), days.Total(Metric.Blocks)));
+            Assert.Equal(21, days.Total(Metric.LevelsWon));
+        }
+
+        [Fact]
         public void A_day_off_is_not_played_and_the_first_day_always_is()
         {
-            var never = new PlayHabits(new PerMille(0), Exactly(1), Exactly(5), new PerMille(0), new Duration(60), new Duration(60));
+            var never = new PlayHabits(ActiveDays: new PerMille(0), SessionsPerDay: Exactly(1), AttemptsPerSession: Exactly(5), QuitAfterFail: new PerMille(0), PlainAttempt: new Duration(60), CoveredAttempt: new Duration(60));
             ProfileResult days = OnePlayer(Inputs(Campaign(30, 30, AlwaysWins), WinningGreybox, null, Profile(WinningGreybox, play: never)), days: 5);
 
             Assert.Equal(1, days.Total(Metric.ActiveDays));
             Assert.Equal(5, days.Total(Metric.LevelsWon));
+        }
+
+        [Fact]
+        public void A_level_without_three_star_wins_never_gives_three_stars_however_often_it_is_won()
+        {
+            // Every win of these levels is at two stars, so 12,000 wins earn 10 gold of stars each and never 15.
+            var habits = new PlayHabits(ActiveDays: new PerMille(PerMille.Whole), SessionsPerDay: Exactly(10), AttemptsPerSession: Exactly(40), QuitAfterFail: new PerMille(0), PlainAttempt: new Duration(60), CoveredAttempt: new Duration(60));
+            ProfileResult days = OnePlayer(
+                Inputs(Table(12_000, _ => LevelKind.Plan, _ => Runs(twoStars: 200)), WinningGreybox, null, Profile(WinningGreybox, play: habits)),
+                days: 30);
+
+            Assert.Equal(12_000, days.Total(Metric.LevelsWon));
+            Assert.Equal(12_000 * 10, days.Total(Metric.GoldFromStars));
+        }
+
+        [Fact]
+        public void A_choice_at_none_per_mille_is_never_taken_however_often_it_is_offered()
+        {
+            // Covered levels whose every first attempt fails with a near miss and a winnable rewind, so each fail screen
+            // sells the spare, the rewind and the ad, and each retry would want a peek. Ten sessions a day for 120 days give
+            // thousands of offers, and a player whose every take-up is 0 takes none of them. Nor does it ever leave after a
+            // fail: each of the 1,200 sessions plays its five levels and ends at the out-of-lives card.
+            var never = new PlayHabits(ActiveDays: new PerMille(PerMille.Whole), SessionsPerDay: Exactly(10), AttemptsPerSession: Exactly(40), QuitAfterFail: new PerMille(0), PlainAttempt: new Duration(60), CoveredAttempt: new Duration(60));
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(6100, 20, Runs(nearMiss: 200, rewind: 200), LevelKind.Think), WinningGreybox, null, Profile(WinningGreybox, play: never, estimates: RetriesWin)),
+                days: 120);
+
+            Assert.True(days.Total(Metric.AdOffers) > 4000, "the ad is offered thousands of times");
+            Assert.Equal(1200, days.Total(Metric.Blocks));
+            Assert.Equal(0, days.Total(Metric.FailScreenAds));
+            Assert.Equal(0, days.Total(Metric.SparesBought));
+            Assert.Equal(0, days.Total(Metric.RewindsBought));
+            Assert.Equal(0, days.Total(Metric.LifeAds));
+            Assert.Equal(0, days.Total(Metric.Peeks));
+            Assert.Equal(0, days.Total(Metric.PeeksWantedWithoutCharge));
         }
     }
 }

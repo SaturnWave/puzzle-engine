@@ -17,9 +17,10 @@ namespace PuzzleEconomy
     {
         public BotRuns(string bot, int runs, int wonThreeStars, int wonTwoStars, int wonOneStar, int nearMissYes, int rewindWinnable)
         {
-            bool countsFit = runs > 0 && wonThreeStars >= 0 && wonTwoStars >= 0 && wonOneStar >= 0
-                && checked(wonThreeStars + wonTwoStars + wonOneStar) <= runs;
-            int fails = runs - (wonThreeStars + wonTwoStars + wonOneStar);
+            // Summed as long: counts too large for an int are counts that do not fit, never an overflow.
+            long won = (long)wonThreeStars + wonTwoStars + wonOneStar;
+            bool countsFit = runs > 0 && wonThreeStars >= 0 && wonTwoStars >= 0 && wonOneStar >= 0 && won <= runs;
+            long fails = runs - won;
             bool failCountsFit = nearMissYes >= 0 && nearMissYes <= fails && rewindWinnable >= 0 && rewindWinnable <= fails;
             if (!countsFit || !failCountsFit)
             {
@@ -72,7 +73,7 @@ namespace PuzzleEconomy
         }
     }
 
-    /// <summary>A pack's levels with the bots' odds, numbered 1, 2, ... in play order, every level with the same bots in the same order.</summary>
+    /// <summary>A pack's levels with the bots' odds, numbered 1, 2, ... in play order, every level with the same bots in the same order, each once.</summary>
     public sealed class OddsTable
     {
         public OddsTable(ReadOnlyArray<OddsLevel> levels)
@@ -83,6 +84,11 @@ namespace PuzzleEconomy
             }
 
             ReadOnlyArray<string> bots = ReadOnlyArray.CopyOf(levels[0].Bots.Select(runs => runs.Bot));
+            if (bots.Distinct(StringComparer.Ordinal).Count() != bots.Count)
+            {
+                throw new ArgumentException("An odds table's level names each bot once.", nameof(levels));
+            }
+
             for (int index = 0; index < levels.Count; index++)
             {
                 if (levels[index].Number.Value != index + 1)
@@ -122,8 +128,9 @@ namespace PuzzleEconomy
 
     /// <summary>
     /// Reads an odds file ({packId}.odds.csv, the engine's odds command) strictly: the exact header, then one row per level and
-    /// bot of thirteen fields, '\n' line ends with one after the last row; plain decimal numbers; a level's rows together and
-    /// the levels numbered 1, 2, ... A problem is reported with its line ("line 7"); the reader never throws.
+    /// bot of thirteen fields, '\n' line ends with one after the last row; plain decimal numbers; a level's rows together,
+    /// agreeing on its id, slot, kind and slack and naming each bot once, and the levels numbered 1, 2, ... A problem is
+    /// reported with its line ("line 7") or level ("level 3"); the reader never throws.
     /// </summary>
     public static class OddsCsv
     {
@@ -162,7 +169,7 @@ namespace PuzzleEconomy
             return problems.Count > 0 ? Invalid(problems.ToArray()) : TableOf(rows);
         }
 
-        /// <summary>The rows gathered into levels: a level's rows come together, agree on its id, kind and slack, and the levels count up from 1.</summary>
+        /// <summary>The rows gathered into levels: a level's rows come together, agree on its id, slot, kind and slack, name each bot once, and the levels count up from 1.</summary>
         private static OddsReadResult TableOf(List<OddsRow> rows)
         {
             var levels = new List<OddsLevel>();
@@ -177,12 +184,14 @@ namespace PuzzleEconomy
                 }
 
                 List<OddsRow> level = rows.GetRange(start, end - start);
-                bool agrees = level.All(row => string.Equals(row.Id, first.Id, StringComparison.Ordinal) && row.Kind == first.Kind && row.Slack == first.Slack);
-                if (!agrees || first.Number != levels.Count + 1)
+                bool agrees = level.All(row =>
+                    string.Equals(row.Id, first.Id, StringComparison.Ordinal) && row.Slot == first.Slot && row.Kind == first.Kind && row.Slack == first.Slack);
+                bool eachBotOnce = level.Select(row => row.Runs.Bot).Distinct(StringComparer.Ordinal).Count() == level.Count;
+                if (!agrees || !eachBotOnce || first.Number != levels.Count + 1)
                 {
                     return Invalid(new FileProblem(
                         "level " + first.Number.ToString(CultureInfo.InvariantCulture),
-                        "a level's rows come together and agree on its id, kind and slack, and the levels are numbered 1, 2, ..."));
+                        "a level's rows come together, agree on its id, slot, kind and slack, and name each bot once, and the levels are numbered 1, 2, ..."));
                 }
 
                 levels.Add(new OddsLevel(new LevelNumber(first.Number), first.Id, first.Kind, first.Slack, ReadOnlyArray.CopyOf(level.Select(row => row.Runs))));
@@ -248,7 +257,7 @@ namespace PuzzleEconomy
                 return Option.None<OddsRow>();
             }
 
-            return Option.Some(new OddsRow(numbers[0], fields[1], kind, numbers[4], runs));
+            return Option.Some(new OddsRow(numbers[0], fields[1], numbers[2], kind, numbers[4], runs));
         }
 
         /// <summary>Digits only, at most nine, with no leading zero (zero itself is "0").</summary>
@@ -260,7 +269,7 @@ namespace PuzzleEconomy
 
         private static OddsReadResult Invalid(params FileProblem[] problems) => new OddsReadResult.Invalid(ReadOnlyArray.CopyOf(problems));
 
-        /// <summary>One row of the file: a level's number, id, kind and slack, and one bot's runs on it.</summary>
-        private sealed record OddsRow(int Number, string Id, LevelKind Kind, int Slack, BotRuns Runs);
+        /// <summary>One row of the file: a level's number, id, slot, kind and slack, and one bot's runs on it.</summary>
+        private sealed record OddsRow(int Number, string Id, int Slot, LevelKind Kind, int Slack, BotRuns Runs);
     }
 }

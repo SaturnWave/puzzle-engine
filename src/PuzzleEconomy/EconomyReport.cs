@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -28,6 +29,13 @@ namespace PuzzleEconomy
             (Metric.Blocks, "blocks"),
         };
 
+        private static string BasisName(SkillBasis basis) => basis switch
+        {
+            SkillBasis.Bots => "bots (provisional until P13)",
+            SkillBasis.Testers => "testers (P13)",
+            _ => throw new ArgumentOutOfRangeException(nameof(basis), basis, "Unknown skill basis."),
+        };
+
         public static string Text(EconomyInputs inputs, Derivation derivation)
         {
             var text = new StringBuilder();
@@ -36,8 +44,7 @@ namespace PuzzleEconomy
             foreach (PlayerProfile profile in inputs.Profiles)
             {
                 Line(text, string.Concat(
-                    "  ", profile.Name, ": ", Number(profile.Share.Value), "‰, ", profile.Skill.Bot, ", ",
-                    profile.Skill.Basis == SkillBasis.Bots ? "bots (provisional until P13)" : "testers (P13)"));
+                    "  ", profile.Name, ": ", Number(profile.Share.Value), "‰, ", profile.Skill.Bot, ", ", BasisName(profile.Skill.Basis)));
             }
 
             Line(text, string.Concat(

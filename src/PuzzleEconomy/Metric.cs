@@ -70,7 +70,7 @@ namespace PuzzleEconomy
         /// <summary>Attempts won after a spare or a rewind.</summary>
         RescuedWins,
 
-        /// <summary>Attempts that failed again after the simulator's last rescue round (it plays at most three fails an attempt).</summary>
+        /// <summary>Attempts whose every rescue failed: the simulator plays at most three fail screens and rescues an attempt, and the attempt ends when the third rescue fails too.</summary>
         RescuesCutShort,
 
         LivesSpent,

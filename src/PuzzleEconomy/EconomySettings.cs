@@ -28,7 +28,8 @@ namespace PuzzleEconomy
 
     /// <summary>
     /// The gold a player earns (the brief's starting economy, P14's design): per campaign win by its kind, per star of the
-    /// win, per Daily Lot solved, and at the streak's totals, which come in ascending order with no total twice.
+    /// win, per Daily Lot solved, and at the streak's totals, which come in ascending order with no total twice. Build it
+    /// with named arguments: four of its figures are gold.
     /// </summary>
     public sealed record GoldRewards
     {
@@ -72,7 +73,7 @@ namespace PuzzleEconomy
     /// <summary>
     /// Lives (Q102): <see cref="Max"/> lives and one back every <see cref="Refill"/>, from the moment level
     /// <see cref="StartWhenWon"/> is won (they start full); at most <see cref="LifeAdsPerDay"/> "+1 life" ads a UTC day
-    /// (Q104), inside the shared caps.
+    /// (Q104), inside the shared caps. Build it with named arguments.
     /// </summary>
     public sealed record LivesRules
     {
@@ -112,7 +113,9 @@ namespace PuzzleEconomy
     /// Insight charges (Q105): <see cref="WhenTaught"/> when Insight is taught (at the first fail on a covered level, or on
     /// reaching level <see cref="TaughtAtLevel"/>), one more for every <see cref="CoveredWinsPerCharge"/> covered levels won
     /// after that and <see cref="PerDailySolved"/> for each Daily Lot solved, and at most <see cref="Max"/> held: a charge
-    /// earned at the cap is lost.
+    /// earned at the cap is lost. The design also teaches Insight at a player's first stall (20 seconds idle) on a covered
+    /// level; the simulator leaves that trigger out, as it plays no idle time inside an attempt, so its players may be
+    /// taught a little later than the game's (the simulator's reading). Build it with named arguments.
     /// </summary>
     public sealed record InsightRules
     {
@@ -151,7 +154,7 @@ namespace PuzzleEconomy
     /// levels <see cref="FreeSparesFrom"/> to <see cref="FreeSparesTo"/> the first <see cref="FreeSpares"/> fails with a
     /// near miss offer the spare free; onboarding ends when level <see cref="EndsWhenWon"/> is won (interstitials may
     /// follow, the starter pack appears); and the Daily Lot opens when level <see cref="DailyOpensWhenWon"/> is won (the
-    /// simulator's reading: the design does not say).
+    /// simulator's reading: the design does not say). Build it with named arguments.
     /// </summary>
     public sealed record OnboardingRules
     {

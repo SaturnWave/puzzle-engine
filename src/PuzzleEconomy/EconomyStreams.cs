@@ -22,8 +22,8 @@ namespace PuzzleEconomy
 
     /// <summary>
     /// The economy simulator's random streams: one per player, UTC day and purpose, so that a change in one day or one purpose
-    /// never shifts the draws of another, and two settings compared on one seed see the same players and days (common random
-    /// numbers). A stream is derived as <see cref="SeedDerivation.Stream"/> derives one, from the key text
+    /// never shifts the draws of another, and two settings compared on one seed start every player's every day from the
+    /// same numbers (common random numbers). A stream is derived as <see cref="SeedDerivation.Stream"/> derives one, from the key text
     /// "Economy|{profile}:{player}:{day}:{purpose}" (invariant numbers, the purpose's fixed name), which no level stream
     /// uses; PuzzleCore's stream keys stay as they are.
     /// </summary>

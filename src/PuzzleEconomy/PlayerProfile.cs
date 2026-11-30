@@ -124,7 +124,7 @@ namespace PuzzleEconomy
     /// <summary>
     /// How a profile plays its days (P13 measures the game sessions and the levels per session): the share of days it plays,
     /// game sessions a day and campaign attempts a session, the share of fails after which it leaves the session, and how
-    /// long an attempt takes by level kind.
+    /// long an attempt takes by level kind. Build it with named arguments.
     /// </summary>
     public sealed record PlayHabits(
         PerMille ActiveDays,
@@ -153,7 +153,7 @@ namespace PuzzleEconomy
     /// The meta habits, all estimates until release data (the greybox has no daily, lives or Insight): the share of active
     /// days with the Daily Lot played, and how many tries it gets; the share of out-of-lives cards where the "+1 life" ad is
     /// watched; the share of covered retries where a peek is wanted; the share of shop visits where a skin is bought when
-    /// the player can keep <see cref="SkinReserve"/> gold after it.
+    /// the player can keep <see cref="SkinReserve"/> gold after it. Build it with named arguments.
     /// </summary>
     public sealed record MetaHabits(PerMille Daily, int DailyTries, PerMille LifeAd, PerMille PeekOnRetry, PerMille Skin, Gold SkinReserve);
 
@@ -168,7 +168,8 @@ namespace PuzzleEconomy
     /// How a payer spends, all estimates until release (test gold is not money): the share of payers who buy the starter
     /// pack when it appears; at a session's start below <see cref="TopUpBelow"/> gold, the share of times it buys the gold
     /// pack at <see cref="PackIndex"/>, at most <see cref="PurchasesPer30Days"/> purchases in 30 days; and the share of
-    /// shop visits where it buys Remove Ads once it has seen <see cref="RemoveAdsAfterInterstitials"/> interstitials.
+    /// shop visits where it buys Remove Ads, while ads still show, once it has seen <see cref="RemoveAdsAfterInterstitials"/>
+    /// interstitials. Build it with named arguments.
     /// </summary>
     public sealed record Spending(
         Purchasing Purchasing,
@@ -182,7 +183,7 @@ namespace PuzzleEconomy
     {
         /// <summary>Nothing is ever bought.</summary>
         public static Spending NeverBuys { get; } =
-            new(Purchasing.None, new PerMille(0), new PerMille(0), new Gold(0), PackIndex: 0, PurchasesPer30Days: 0, new PerMille(0), RemoveAdsAfterInterstitials: 0);
+            new(Purchasing: Purchasing.None, Starter: new PerMille(0), TopUp: new PerMille(0), TopUpBelow: new Gold(0), PackIndex: 0, PurchasesPer30Days: 0, RemoveAds: new PerMille(0), RemoveAdsAfterInterstitials: 0);
     }
 
     /// <summary>

@@ -89,14 +89,14 @@ namespace PuzzleCore.Tests.Economy
         [Fact]
         public void The_settings_refuse_what_the_design_cannot_mean()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => new LivesRules(0, Duration.FromMinutes(30), new LevelNumber(20), 3));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new LivesRules(5, new Duration(0), new LevelNumber(20), 3));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new InsightRules(4, 3, 1, 3, new LevelNumber(27)));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new InsightRules(3, 0, 1, 3, new LevelNumber(27)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new LivesRules(max: 0, refill: Duration.FromMinutes(30), startWhenWon: new LevelNumber(20), lifeAdsPerDay: 3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new LivesRules(max: 5, refill: new Duration(0), startWhenWon: new LevelNumber(20), lifeAdsPerDay: 3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new InsightRules(whenTaught: 4, coveredWinsPerCharge: 3, perDailySolved: 1, max: 3, taughtAtLevel: new LevelNumber(27)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new InsightRules(whenTaught: 3, coveredWinsPerCharge: 0, perDailySolved: 1, max: 3, taughtAtLevel: new LevelNumber(27)));
             Assert.Throws<ArgumentOutOfRangeException>(() => new StreakReward(0, new Gold(100)));
-            Assert.Throws<ArgumentException>(() => new GoldRewards(new Gold(10), new Gold(20), new Gold(5), new Gold(30), ReadOnlyArray.Of(new StreakReward(30, new Gold(1)), new StreakReward(7, new Gold(1)))));
-            Assert.Throws<ArgumentException>(() => new GoldRewards(new Gold(10), new Gold(20), new Gold(5), new Gold(30), ReadOnlyArray.Of(new StreakReward(7, new Gold(1)), new StreakReward(7, new Gold(1)))));
-            Assert.Throws<ArgumentException>(() => new OnboardingRules(new LevelNumber(12), new LevelNumber(11), new LevelNumber(5), 2, new LevelNumber(20), new LevelNumber(20)));
+            Assert.Throws<ArgumentException>(() => new GoldRewards(plainWin: new Gold(10), coveredWin: new Gold(20), perStar: new Gold(5), dailyLot: new Gold(30), streak: ReadOnlyArray.Of(new StreakReward(30, new Gold(1)), new StreakReward(7, new Gold(1)))));
+            Assert.Throws<ArgumentException>(() => new GoldRewards(plainWin: new Gold(10), coveredWin: new Gold(20), perStar: new Gold(5), dailyLot: new Gold(30), streak: ReadOnlyArray.Of(new StreakReward(7, new Gold(1)), new StreakReward(7, new Gold(1)))));
+            Assert.Throws<ArgumentException>(() => new OnboardingRules(failOfferFrom: new LevelNumber(12), freeSparesFrom: new LevelNumber(11), freeSparesTo: new LevelNumber(5), freeSpares: 2, endsWhenWon: new LevelNumber(20), dailyOpensWhenWon: new LevelNumber(20)));
             Assert.Throws<ArgumentException>(() => new Products(ReadOnlyArray.Empty<GoldPack>(), Settings.Products.Starter, Usd(499), 8));
             Assert.Throws<ArgumentException>(() => new Products(ReadOnlyArray.Of(Pack("a", 600, 199), Pack("a", 1700, 499)), Settings.Products.Starter, Usd(499), 8));
             Assert.Throws<ArgumentException>(() => new Products(
@@ -115,7 +115,7 @@ namespace PuzzleCore.Tests.Economy
         [Fact]
         public void Each_player_day_and_purpose_has_its_own_stream_keyed_by_its_fixed_name()
         {
-            uint First(string profile, int player, int day, EconomyPurpose purpose) => EconomyStreams.For(TestSeed, profile, player, day, purpose).NextUInt32();
+            uint First(string profile, int player, int day, EconomyPurpose purpose) => EconomyStreams.For(seed: TestSeed, profile: profile, player: player, day: day, purpose: purpose).NextUInt32();
 
             Assert.Equal(First("regular", 3, 9, EconomyPurpose.Play), First("regular", 3, 9, EconomyPurpose.Play));
             Assert.NotEqual(First("regular", 3, 9, EconomyPurpose.Play), First("regular", 3, 9, EconomyPurpose.Shop));

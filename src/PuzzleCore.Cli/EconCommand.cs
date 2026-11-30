@@ -14,8 +14,9 @@ namespace PuzzleCore.Cli
     /// report: the profiles, the base run per profile, every sweep with its test, and the derived numbers with how each was
     /// reached. With outDir it also writes economy.report.txt (the same text) and economy.base.csv (every metric of the base
     /// run). The output does not depend on the number of processors. Exit code 1 on an engine fault or files it cannot
-    /// write; 2 on bad arguments, files that do not load (each problem named), or an output folder it cannot create, before
-    /// anything is simulated.
+    /// write; 2 on bad arguments, files that do not load (each problem named), profiles without the one the derivation
+    /// reads (<see cref="EconomyDerivation.ReferenceProfile"/>), or an output folder it cannot create, before anything is
+    /// simulated.
     /// </summary>
     internal static class EconCommand
     {
@@ -49,6 +50,12 @@ namespace PuzzleCore.Cli
                     return 2;
                 default:
                     throw new InvalidOperationException("EconomyLoadResult is a closed set.");
+            }
+
+            if (!EconomyDerivation.HasReferenceProfile(inputs))
+            {
+                output.Write(settingsPath + ": the profiles have no profile named " + EconomyDerivation.ReferenceProfile + ", whose figures the derivation reads\n");
+                return 2;
             }
 
             if (outDirectory is not null && !CanCreate(outDirectory, output))

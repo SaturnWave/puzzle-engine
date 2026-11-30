@@ -8,7 +8,7 @@ namespace PuzzleCore.Tests.Economy
     /// <summary>Lives (Q102): spent one at a time, one back every refill from the moment the most was left, never below none.</summary>
     public sealed class LifeCounterTests
     {
-        private static readonly LivesRules Rules = new LivesRules(5, Duration.FromMinutes(30), new LevelNumber(20), 3);
+        private static readonly LivesRules Rules = new LivesRules(max: 5, refill: Duration.FromMinutes(30), startWhenWon: new LevelNumber(20), lifeAdsPerDay: 3);
 
         [Fact]
         public void A_full_counter_holds_the_most_with_none_on_its_way()
