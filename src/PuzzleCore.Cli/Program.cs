@@ -5,7 +5,7 @@ namespace PuzzleCore.Cli
 {
     internal static class Program
     {
-        private const string Usage = "usage:\n  PuzzleCore.Cli demo\n  PuzzleCore.Cli replay <level.pc-lot> <record.json>\n  PuzzleCore.Cli validate [--pack <pack.json>]... <record.json>...\n  PuzzleCore.Cli gen <packId> <count> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli sim <packId> <count> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli rungs <packPrefix> <packCount> <slotCount> [--plan <plan.json>]\n  PuzzleCore.Cli bench <benchCount> <gateLevels> [outDir] [--plan <plan.json>]\n";
+        private const string Usage = "usage:\n  PuzzleCore.Cli demo\n  PuzzleCore.Cli replay <level.pc-lot> <record.json>\n  PuzzleCore.Cli validate [--pack <pack.json>]... <record.json>...\n  PuzzleCore.Cli gen <packId> <count> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli sim <packId> <count> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli rungs <packPrefix> <packCount> <slotCount> [--plan <plan.json>]\n  PuzzleCore.Cli bench <benchCount> <gateLevels> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli greybox <packId> [outDir] [--plan <plan.json>]\n";
 
         private static int Main(string[] arguments)
         {
@@ -26,8 +26,13 @@ namespace PuzzleCore.Cli
 
             if (arguments.Length >= 1 && PlanOption.TrySplit(arguments[1..], out string[] rest, out Option<string> planFile))
             {
-                bool takesAnOutputFolder = arguments[0] is "gen" or "sim" or "bench";
-                bool fits = takesAnOutputFolder ? rest.Length == 2 || rest.Length == 3 : arguments[0] == "rungs" && rest.Length == 3;
+                bool fits = arguments[0] switch
+                {
+                    "gen" or "sim" or "bench" => rest.Length == 2 || rest.Length == 3,
+                    "greybox" => rest.Length == 1 || rest.Length == 2,
+                    "rungs" => rest.Length == 3,
+                    _ => false,
+                };
                 if (fits)
                 {
                     return RunPlanned(arguments[0], rest, planFile);
@@ -38,7 +43,7 @@ namespace PuzzleCore.Cli
             return 2;
         }
 
-        /// <summary>gen, sim, rungs or bench, with their content plan (<see cref="PlanOption"/>); exit code 2 when it gives none.</summary>
+        /// <summary>gen, sim, greybox, rungs or bench, with their content plan (<see cref="PlanOption"/>); exit code 2 when it gives none.</summary>
         private static int RunPlanned(string command, string[] arguments, Option<string> planFile)
         {
             if (!PlanOption.Load(planFile, Console.Out).TryGet(out LotContentPlan? plan))
@@ -52,6 +57,7 @@ namespace PuzzleCore.Cli
                 "gen" => GenCommand.Run(arguments[0], arguments[1], outDirectory, plan, Console.Out),
                 "sim" => SimCommand.Run(arguments[0], arguments[1], outDirectory, plan, Console.Out),
                 "bench" => BenchCommand.Run(arguments[0], arguments[1], outDirectory, plan, Console.Out),
+                "greybox" => GreyboxCommand.Run(arguments[0], arguments.Length == 2 ? arguments[1] : null, plan, Console.Out),
                 "rungs" => RungsCommand.Run(arguments[0], arguments[1], arguments[2], plan, Console.Out),
                 _ => throw new ArgumentOutOfRangeException(nameof(command), command, "Not a command that builds from a plan."),
             };

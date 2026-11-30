@@ -41,7 +41,7 @@ namespace PuzzleCore.Gen
 
         public static string BuildReportFileName(PackId pack) => pack.Value + ".build.csv";
 
-        private static void WriteText(string directory, string fileName, string text) =>
+        internal static void WriteText(string directory, string fileName, string text) =>
             File.WriteAllText(Path.Combine(directory, fileName), text, Utf8WithoutMark);
     }
 }

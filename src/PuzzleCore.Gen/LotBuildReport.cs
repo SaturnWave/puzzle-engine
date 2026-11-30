@@ -33,7 +33,7 @@ namespace PuzzleCore.Gen
             return csv.ToString();
         }
 
-        private static string NameOf(BuildFailure reason) => reason switch
+        internal static string NameOf(BuildFailure reason) => reason switch
         {
             BuildFailure.PlainRejected => "PlainRejected",
             BuildFailure.CoverRejected => "CoverRejected",

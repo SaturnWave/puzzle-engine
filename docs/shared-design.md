@@ -30,12 +30,14 @@ puzzle-engine/                         (engine repo, shared by both games)
   src/PuzzleMeta            netstandard2.1  Gold, GoldPack, Money, CurrencyCode, real-money labels (no rules)
   src/PuzzleClient          netstandard2.1  client rules: Interstitials.After (pure; integer inputs, no clock)
   src/PuzzleCore.Gen        net10.0         offline pack writer: JSON packs, presentation files,
-                                            build reports, grading reports (CSV), the bench
-  src/PuzzleCore.Cli        net10.0         gen / rungs / validate / sim / bench / replay / demo (text renderer)
+                                            build reports, grading reports (CSV), the bench, the greybox build
+  src/PuzzleCore.Cli        net10.0         gen / rungs / validate / sim / bench / greybox / replay / demo (text renderer)
   src/Server.CloudCode      net (UGS)       thin adapter: request -> IReplayValidator -> response
   tests/PuzzleCore.Tests    net10.0, xUnit  golden, property and guard tests (tr-TR / sv-SE culture)
   clients/Playtest          net10.0         Blazor playtest harness (not shipped; not in the sln)
   packs/sort/  packs/jam/                   packs + presentation files + golden fingerprints
+  packs/jam/greybox/                        Covered Lot's greybox plan, both forms' packs and presentation files, the
+                                            couples report (P12)
   src/Shared.Client         netstandard2.1  the .NET build of the shared client package's Runtime files, under the
                                             guards above (tested in tests/PuzzleCore.Tests/SharedClient)
   unity/shared-client/                      the shared client package (com.saturnwave.shared-client; assembly
@@ -160,7 +162,8 @@ public interface ILevelGenerator<TLevel>   // not in code yet: a shared shape fo
 // (ClueChecks), for the bench to count what the budgets lose. Since P10 Jam's slots come from a content plan read as data
 // (LotContentPlan, a pc-lot-plan file read by LotPlanJson: boards, segments of slots, covers with their tag families,
 // bot gates, tries per slot: the golden plan's 20, the campaign's 60), a level the bot gates refuse counts as a failed
-// try, and a pack carries its plan's generator version; the golden plan is version 1.
+// try, and a pack carries its plan's generator version; the golden plan is version 1. Since P12 a covered slot's
+// BuildResult.Built also keeps the plain level the coverer covered (Plain), which the greybox plays as its plain twin.
 
 public abstract record SolveResult<TMove> { private SolveResult() { }
     public sealed record Solved(ReadOnlyArray<TMove> Path) : SolveResult<TMove>;  // Path.Length = Par
@@ -366,7 +369,7 @@ public enum InvalidReason { IllegalMove, SpareOutsideFail, SecondSpare, RewindOu
   - **`generatorVersion`:** version 1 is the generator as it stands at P7, after the ladder switch and with the novelty gate (Covered Lot plan, Appendix C change 3). From version 1 on, any change that alters generated content bumps it, and old versions are not kept runnable (Q29).
   - **Novelty gate** (TC8; Jam's is `LotShape` and `NoveltyWindow`): a try fails when its level has the size, pillars, vehicles and colour pattern (colours relabelled by first appearance) of one of the last 20 levels built in the pack. A pack's slots are therefore built in order (`LotPackSequence`).
   - **Jam's build report** is `{packId}.build.csv`: each left-out slot with the builder's reason and every try's failure. `gen` with an output folder writes it with the pack.
-  - **Validator:** `PackedLotLevels` serves the current levels of the packs a host embeds (loaded by `LotPackLoader`); retired revisions are not served yet. Covered Lot's campaign pack is `packs/jam/campaign-jam.pack.json`, with its presentation file and build report. The CLI's `validate` judges against the golden 6×6 board, that pack and any pack files given with `--pack`.
+  - **Validator:** `PackedLotLevels` serves the current levels of the packs a host embeds (loaded by `LotPackLoader`); retired revisions are not served yet. Covered Lot's campaign pack is `packs/jam/campaign-jam.pack.json`, with its presentation file and build report. The CLI's `validate` judges against the golden 6×6 board, that pack and any pack files given with `--pack`, such as the greybox forms `packs/jam/greybox/greybox-jam-1-a.pack.json` and `-b` (P12).
   - Grades go in a separate `{packId}.presentation.json` with each level's grade fields. Players see no tiers or labels until the difficulty pass (TC11).
     - **Format** (`PuzzleCore.Packs`, built in Covered Lot's P4, Q67): `pc-presentation`, `formatVersion` 1, `game`, `packId`, then `levels` in strictly ascending slot order. Each level has its `levelId`, `slot` and `fingerprint`, its `kind`, its `plan` (the five `PlanGrade` fields) and, on Think levels only, its `deduction` (`rung`, `steps`).
     - It is canonical JSON, read as strictly as `pc-record`. An absent value is left out, never written as null: Plan levels have no `deduction`, and a Sort grade has no `peakPar`. The reader and `PresentationFile` refuse a Think level without `deduction`, a Plan level with one, a Jam level without `peakPar` and a Sort level with one (Q70). It has no tier or label fields until the difficulty pass.
@@ -627,7 +630,7 @@ What changed:
 | Jam plain generator and pack writer | `gen` makes 1,000 plain levels, all `Solved` under `validate`, with zero loader rejects; generation rate recorded | Pack writer: Covered Lot P7. The 1,000-level gate run and the generation rate: met in Covered Lot's P9 |
 | Near miss, spare limit, rewind reach, fail offer, grades, playouts, fail cause | Offer-eligibility, near-miss-soundness and spare-limit tests pass | Met before the plans. `FailCause`: met in Covered Lot's P2. Grades: met in Covered Lot's P4 |
 | Testers and default budgets | Tester list; budgets set | Default budgets: met in Covered Lot's P9 (`LotBudgets`). Testers: P12 (greybox) and P15 (closed test) |
-| Jam clue layer, bots, engineering gate and greybox pack | Covered levels `Unique` and `Graded`; engineering gate passes; first calibration table | Clue layer: met before the plans; each covered slot at its exact rung: met in Covered Lot's P3. First calibration table: P5. Engineering gate: met in Covered Lot's P9. Greybox pack: P12 |
+| Jam clue layer, bots, engineering gate and greybox pack | Covered levels `Unique` and `Graded`; engineering gate passes; first calibration table | Clue layer: met before the plans; each covered slot at its exact rung: met in Covered Lot's P3. First calibration table: P5. Engineering gate: met in Covered Lot's P9. Greybox pack: met in Covered Lot's P12 item 2 (`packs/jam/greybox`) |
 | Sort Stage 0, plain core and generator | Sort golden rule, solver ⇔ validator and golden pack tests pass; 1,000 plain levels `Solved` | The Sealed Vials plan |
 | Covered Lot `Play` scene and greybox | The Covered Lot greybox | Covered Lot P12's gate; the test itself is P13 |
 | Sort clue layer, bots, `Play` scene and greybox | The Sealed Vials greybox | The Sealed Vials plan |

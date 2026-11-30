@@ -20,7 +20,7 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(2, none.ExitCode);
             Assert.Equal(none, unknown);
             Assert.Equal(
-                new[] { "demo", "replay", "validate", "gen", "sim", "rungs", "bench" },
+                new[] { "demo", "replay", "validate", "gen", "sim", "rungs", "bench", "greybox" },
                 none.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Trim().Split(' ')[1]));
         }
 

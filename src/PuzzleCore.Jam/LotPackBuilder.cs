@@ -46,7 +46,15 @@ namespace PuzzleCore.Jam
         /// </summary>
         public ClueChecks ClueChecks { get; init; } = ClueChecks.None;
 
-        public sealed record Built(BuiltLevel Level) : BuildResult;
+        public sealed record Built(BuiltLevel Level) : BuildResult
+        {
+            /// <summary>
+            /// On a covered slot, the plain level the coverer covered, as the plain generator built it: the same board,
+            /// vehicles, bays, PeakPar and par path, without covers, tags or a deduction grade. The greybox test plays it as
+            /// the covered level's plain twin (P12, Q88). None on a plain slot, whose level is plain already.
+            /// </summary>
+            public Option<BuiltLevel> Plain { get; init; }
+        }
 
         public sealed record Rejected(BuildFailure Reason) : BuildResult
         {
@@ -139,9 +147,10 @@ namespace PuzzleCore.Jam
         /// <summary>The plain level as built, or with its covers when the plan covers the slot.</summary>
         private static BuildResult WithCovers(GeneratedLot lot, PackId pack, LevelIndex index, Option<CoverPlan> covers)
         {
+            var plain = new BuiltLevel(lot.Level, lot.PeakPar, lot.ParPath, Option.None<DeductionGrade.Graded>());
             if (!covers.TryGet(out CoverPlan? coverPlan))
             {
-                return new BuildResult.Built(new BuiltLevel(lot.Level, lot.PeakPar, lot.ParPath, Option.None<DeductionGrade.Graded>()));
+                return new BuildResult.Built(plain);
             }
 
             CoverResult cover = LotCoverer.Cover(lot.Level, pack, index, coverPlan);
@@ -150,7 +159,11 @@ namespace PuzzleCore.Jam
                 return new BuildResult.Rejected(BuildFailure.CoverRejected) { ClueChecks = cover.Checks };
             }
 
-            return new BuildResult.Built(new BuiltLevel(covered.Lot.Level, lot.PeakPar, lot.ParPath, Option.Some(covered.Lot.Grade))) { ClueChecks = cover.Checks };
+            return new BuildResult.Built(new BuiltLevel(covered.Lot.Level, lot.PeakPar, lot.ParPath, Option.Some(covered.Lot.Grade)))
+            {
+                ClueChecks = cover.Checks,
+                Plain = Option.Some(plain),
+            };
         }
     }
 }
