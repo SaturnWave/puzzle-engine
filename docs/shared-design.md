@@ -452,6 +452,12 @@ Both games log the same events from the greybox onward, with `game` = `sort` or 
 
 ### 7. Money types, caps, game session and day
 
+> **Draft for Covered Lot's P14 gate, on the branch `p14-shared-s7`; `master` does not have it.** It replaces the 2026-11-07 "Streaks: yes" and "Paid random rewards: yes" and the "To design" list with the meta design's two rules for both games (Covered Lot's Q103 and Q106, which answer Sealed Vials' questions 2 and 6) and the check before paid random rewards ship, from Q106's research. It brings §7's Covered Lot notes up to date from that design: the daily gold note, the rewarded-ad placements, K24's N and purchase side; and, outside §7, the meta line under "Coordination" and the ownership row. The user approves it at P14's gate (U16). Until then:
+> - each `[P14 gate: …]` holds a figure that the economy simulator's re-run on P13's tester data sets, or that the user picks at the gate, with the bots' provisional value beside it;
+> - whether lives, the life ad, Insight and the wallet bind both games or Covered Lot only is the user's choice (see "Lives, the life ad, Insight and the wallet").
+>
+> At the merge the figures are filled in, the choice is applied, and this block is removed.
+
 Money types live in `PuzzleMeta`, which references nothing in the engine. `Interstitials.After` lives in the client-rules project, `src/PuzzleClient`, which references PuzzleCore and PuzzleMeta (TC7, TC15). The game-session and day counters live in the shared client package (`Shared.Client`), never in `PuzzleCore`. The engine sees only the counts. Covered Lot's P8 built PuzzleMeta and PuzzleClient as the sketches below show: every amount is an integer, and prices are inputs (Q43).
 
 ```csharp
@@ -472,7 +478,7 @@ public static class RealMoney { public static RealMoneyLabel For(Gold price, IRe
 ```
 
 - **Starting gold (both games, the report's values, unconfirmed):** 10 plain / 20 clue spike, +5 per star (1-3 stars, every win earns at least 1).
-- **Daily gold note (estimate):** the report's ~150-200 gold a day assumes almost no stars. With at least 1 star per win, the floor is about 230 a day. With 2 stars per level it is about 290 a day, about 2 free rescues a day at the report's 150-gold spare. Re-derive this in the economy simulator (Covered Lot: P14). The greybox measures gold earned per UTC day per tester (`gold_change`).
+- **Daily gold note:** the report's ~150-200 gold a day assumes almost no stars. With at least 1 star per win, the floor is about 230 a day. With 2 stars per level it is about 290 a day, about 2 free rescues a day at the report's 150-gold spare (estimates). Each game re-derives it in the economy simulator. Covered Lot's P14 run measures the gold earned by play on days with campaign play: [P14 gate: the re-run's figures for the population mix and the regular player; the bots' run gave 235 and 286, so the estimate holds for the reference player]. The greybox measures gold earned per UTC day per tester (`gold_change`), which checks the re-run.
 - **Caps (Q4):** at most 4 fail screens per game session. Rewarded ads: at most 1 per attempt (K8), none in the player's first game (K24), 2 per game session and 5 per UTC day. In Covered Lot the first game ends at the player's first won level (its P12, Q97): a lost or conceded level does not end it. Sealed Vials decides its own and records it here.
 - **Game session (Q44):** runs from app foreground until the app has been in the background for 30 minutes. **Day:** the UTC day, with the same 00:00 UTC rollover as the daily (E1). The shared client package counts both and passes them into `OfferContext` / `RewardedAdCapState`, and into `LevelEndContext` for interstitials. The engine never reads a clock.
 
@@ -500,7 +506,7 @@ public sealed class PlayCounters
 
 *K8, ads:*
 - **Rewarded ads**, in four places in the Block game: a continue after a loss (1 ad continue per attempt); doubling a level's reward; a daily chest (1 extra chest a day); a life (+1 life, at most 3 a day).
-  - **Here:** until the meta design (P14), the fail screen is the only rewarded-ad placement (Q43). Its caps are under "Caps" above (Q4).
+  - **Here:** the fail screen is the rewarded-ad placement in both games (Q43), with the caps under "Caps" above (Q4). The meta design adds one more, K8's life ad: "+1 life" on the out-of-lives card (Covered Lot's Q104, under "Lives, the life ad, Insight and the wallet" below).
 - **Interstitial limits:**
   - none in the first 3 days. **Here:** the 72 hours count as T33 and Q34 say below;
   - only after a game or a level has ended (K24 sets the exact placement);
@@ -515,11 +521,11 @@ public sealed class PlayCounters
 - **Placement:** the interstitial shows once the attempt is final, after a transition of about 1 second with taps locked, only if the ad has loaded, and **before** the result screen opens, because of a Google Play rule (K8's note). K8's numbers do not change. **Here:** after wins only (Q32). `Interstitials.After` decides only once the attempt is final; the 1 s lock and the "only if loaded" check are client work (Q32; Covered Lot P15).
 - **After a purchase:** no interstitial for 7 days after each purchase.
 - **Remove Ads by spend:** Remove Ads switches on by itself once the player's total spend reaches its price. A refund of Remove Ads brings the interstitials back.
-- **Rewarded-ad day limit:** once a player has watched N rewarded ads in a day, no interstitial shows for the rest of that day. N comes from the economy simulator. **Here:** the day is the UTC day, N starts at 3 (Q33), and the simulator re-derives it (P14).
+- **Rewarded-ad day limit:** once a player has watched N rewarded ads in a day, no interstitial shows for the rest of that day. N comes from the economy simulator. **Here:** the day is the UTC day, and N = [P14 gate: the re-run's N; the bots' run kept the starting 3 (Q33) as the smallest N that keeps at least 90% of the interstitials shown with no limit: 93%, where N = 2 keeps 77%], from Covered Lot's simulator (P14). `Interstitials.RewardedAdDayLimit` holds it for both games.
 - **The first game:** everyone is asked once, after the first finished game, a neutral birth-year question, and only the age band is stored. So no ad continue is offered in the player's first game (a small exception to K8's first placement); the gold continue stays open. **Here:** in Covered Lot the first game ends at the first won level (Q97; see "Caps").
 - **Consent and content:** Google's consent form in the EEA, the UK and Switzerland. No personalised ads under 18. Ad content is capped at G under 13 and at PG for everyone else, and the gambling, alcohol, social casino, dating, "get rich quick", sexual reference and sensational categories are blocked. **Here:** K24's own consent card for Turkey (KVKK) and its seller clause are not carried over, because the Block decision K37 voided them for the same accounts (Covered Lot plan, Appendix C change 9).
 - **iOS tracking (ATT):** asked only of players 18 and over, after the first finished game and the regional consent; refusing changes nothing. On Android, the advertising-id permission stays and is managed with the consent.
-- **Here (Q43):** K24's purchase side (the products and prices, its rule of no random products and no subscriptions, the 28-day pass, the under-18 purchase gate, the IAP plugin and its version, refunds of gold) is decided in production (Covered Lot P14 and P15). There, its no-random-products rule meets the 2026-11-07 "Paid random rewards: yes" below. Prices are inputs.
+- **Here (Q43):** K24's purchase side (the products and prices, its rule of no random products and no subscriptions, the 28-day pass, the under-18 purchase gate, the IAP plugin and its version, refunds of gold) is decided in production. Its rule of no random products holds at release in both games (Q106, below). Covered Lot decided the rest of its own in its P14 (Q109, Q110): its products and prices (its brief), with no pass and no subscription at release; real-money purchases off by default while the player's age band is under 18 or not yet known, until a parent turns them on; refunded gold taken back down to zero, never below. Its P15 picks the IAP plugin and its version. Sealed Vials decides its own. Prices are inputs.
 
 *T33, days and anchors:* daily counters reset at 00:00 UTC (E1), and weeks start on Monday at 00:00 UTC (K9). K8's "first 3 days" are 72 hours from the moment the server created the account, and a device with no account sees no interstitials. **Here:** with no account, the 72 hours count from the app's first launch (Q34).
 
@@ -576,28 +582,46 @@ public static class Interstitials { public static InterstitialSlot After(LevelEn
 - **Lives: yes**, with a refill timer.
 - **One currency for now:** gold only (K12 holds, for now).
 - **No boosters in competitive modes:** K7 holds.
-- **Streaks: yes.** E9 does not carry over to these games.
-- **Paid random rewards: yes** (for example chests or packs).
+
+The same round's "Streaks: yes" and "Paid random rewards: yes" (for example chests or packs) went to the meta design, whose two rules below replace them. E9 still does not carry over to these games.
 
 **Settled since then:**
 - **The daily's counted attempts:** N = 1, in both games (Q9, §8).
 - **K24:** it applies in full, narrowed by Q43 (Q33). Its ad rules are above, and its purchase side is decided in production. Under it the games are 13+ (K24's audience), with a minimum of iOS 15 (K24's floor; Covered Lot re-checks it against the chosen Unity LTS in P11, and did so early at its simple UI's gate: Unity 6.3 players need iOS 15 or later). K24 allows no subscriptions, only a 28-day non-renewing pass; that is part of the purchase side. Real-money equivalents on gold prices were confirmed on 2026-11-07 (above).
 
-**To design in the meta design, after the greybox, before any of it is built (Q11; Covered Lot P14).** None of it is in the greybox, and the money step (P8) builds gold, money and interstitials only. Sealed Vials' questions 2 (the streak) and 6 (paid random rewards) are decided with it. The Money sections and the mode tables still describe the game without these systems until this design is done.
-- **Lives:** max lives, minutes per life, and what a fail, a quit and a restart cost (a deduction game needs free restarts for thinking). Also the out-of-lives screen, with the timer as the free route; gold and ad refills; and which modes use lives (Campaign only is the obvious default).
-- **Streak:** the type (a Campaign win streak or a daily-play streak), its rewards, whether a paid rescue keeps it, streak protection, and what the fail screen says about it. The teen checklist bans loss-framed copy.
-- **Paid random rewards:**
-  - Contents: tokens for the existing gated actions (a spare token still needs `NearMiss.Yes`, a rewind token still needs `Winnable`) and cosmetics. Never Insight, never the answer, never gold for gold.
-  - The price and a published odds table.
-  - Where they are sold: the shop only, never on the fail screen, and never chained after a continue.
-- **Engine placement:** lives, streaks and chests are meta (`PuzzleMeta`, `Shared.Client`, server), never `PuzzleCore`. The engine never reads a clock. Chest draws happen on the server, with a versioned odds table the client cannot predict.
-- **Then update both briefs:** analytics events, tests, the Rules-by-mode columns, the Octalysis ratings (CD6, CD7 and CD8 go up) and the red lines. Meta rules and economy numbers kept in this file change only through small shared changes, agreed by both sessions and approved by the user (P14).
+**The meta design's rules for both games** (Covered Lot's P14: Q103 and Q106, which answer Sealed Vials' questions 2 and 6). The Sealed Vials session had not started, so they came to the user without it (U16). It takes them when it starts, and a rule it needs to differ comes to the user as a new shared change.
+- **The streak is the daily's (Q103).** It counts the UTC days on which the player solved the daily (`DailyProof`), on any attempt: a practice retry (`counted = false`) counts for the streak, and "X% solved it unaided" still counts the first attempt only (§8). A game whose daily does not ship counts the days with at least one Campaign win instead.
+  - One missed day in any 7 is forgiven, automatically and for free. After a longer gap the running count quietly starts again, and "Days solved" and "Best streak" never go down.
+  - Rewards come at totals of days solved that never reset (7, 30, 100 and 365), each as gold and a skin, and are never taken back. The running count itself pays nothing. Each game sets the gold in its own economy. Covered Lot: [P14 gate: the streak's gold at the four totals; the lead's proposal, not derived, is 100, 300, 1,000 and 3,650].
+  - No paid freeze or repair, and no notification. The daily sells no rescue (K7), so a streak can never be bought.
+  - It shows only on the daily's own screens and the stats screen, never on the fail screen, the map or the HUD. A setting hides it. Players whose age band is under 18 see "Days solved" and "Best streak", but no running count.
+- **No paid random rewards at release (Q106).** Every reward has fixed contents, earned ones included (the daily's gold, the streak's totals, milestones), so no odds table is needed, and K24's rule of no random products holds. Even a cosmetic chest bought with gold would rate a game PEGI 16 instead of 12 (the check below). They can come later only if the user accepts the higher ratings they bring, and then only on these conditions:
+  - cosmetics only; tokens and any other power only as earned rewards;
+  - only for players whose age band is 18 or older, and off in every market that restricts them;
+  - each item's odds on the purchase screen, equal to the server's table; no duplicates; every item also sold directly for gold;
+  - sold in the shop only, never on the fail screen and never chained after a continue;
+  - no reveal that borrows a game's own reveal (in Covered Lot, the cover lift's look or sound);
+  - the rating questionnaire answered again, and the store listing's label added.
 
-**Check before shipping paid random rewards in a 13+ game.** This comes from general knowledge, has not been re-verified here, and is not legal advice.
-- Both stores require the odds of each item to be shown before purchase (App Store guideline 3.1.1; Google Play's payments policy).
-- The age-rating questionnaires add "In-game purchases (includes random items)".
-- Some markets restrict paid random rewards. Belgium treats paid loot boxes as gambling. Brazil's ECA Digital law bans them for minors. Australia rates games with paid loot boxes M or higher. South Korea requires published probabilities.
-- Plan a per-storefront switch, and verify each market before launch.
+**Check before any paid random reward ships.** From the research for Q106 (2026-11-30; some of it through law firms' summaries, as Covered Lot's round marks); not legal advice. Each market is checked again before they ship.
+- Ratings: PEGI rates paid random items 16, sometimes 18, and counts items bought with an in-game currency as paid. Australia rates games with them M or higher, and Brazil's ClassInd 18. The ESRB adds "In-Game Purchases (Includes Random Items)".
+- Stores: both require each item's odds to be shown before purchase (App Store guideline 3.1.1; Google Play's payments policy), and South Korea requires them on the purchase screen. The UK's advertising regulator requires "contains loot boxes" on the store listing.
+- Markets: Belgium treats paid loot boxes as gambling, and Brazil's ECA Digital bans them in games minors are likely to use. The EU's Digital Fairness Act proposal (COM(2026) 1100, not law) would switch them off for minors and give every player an off switch.
+
+**Lives, the life ad, Insight and the wallet** (Covered Lot's P14: Q102, Q104, Q105 and Q108).
+
+*Draft, open at P14's gate: these answers go in either as Covered Lot notes or as rules for both games, and only this heading's scope changes with the choice. The options: (1) all four as Covered Lot notes, and Sealed Vials decides its own; (2) all four for both games, each game setting its own numbers; (3) the wallet for both games, and the other three as Covered Lot notes. The lead recommends (3); the reasons are in Covered Lot's gate packet (`CoveredLot/docs/grilling/p14/gate.md`).*
+- **Lives (Q102), with free routes only:** [P14 gate: the maximum and the refill; the starting values are 5 lives with one back every 30 minutes, the simulator's test gives 6 with the same refill, and the user chooses 5 or 6], with a full set once onboarding ends (in Covered Lot, when level 20 is won).
+  - A life is spent only when a Campaign attempt fails on a level not yet won, at the fail and whatever the player picks next, and a rescue never gives it back. Retries, restarts, concedes, quits, replays of won levels and the other modes are free.
+  - At 0 lives, only starting another unwon level waits. The fail screen does not change: its free retry stays, and it never shows a lost life. The out-of-lives card shows the timer, offers the life ad, and links to the daily and to won levels.
+  - Lives are never sold: no gold or real-money refill, no "unlimited lives", none in a pack. Nothing notifies about them.
+- **The life ad (Q104):** "Watch an ad: +1 life", on the out-of-lives card only. One ad gives one life, at most 3 a UTC day, inside the caps above (none in the first game, 2 a game session, 5 a UTC day). It is never a life offer on the fail screen, and never a pop-up of its own. No ad doubles a reward, and there is no ad chest.
+- **Insight (Q105):** a small stock of charges, not a currency: [P14 gate: 3 when it is taught, one more for every 3 covered levels won and for each daily solved, at most 3 held; the simulator keeps these starting values]. It is never sold, and no ad or random reward gives a charge. A peek changes no stars, and the stats count covered levels won without one, with no penalty. Its use stays as §2 says. Covered Lot teaches it the first time a player stalls (20 seconds idle) or fails on a covered level, or else at level 27, its first D2 level.
+- **The wallet (Q108):** each app keeps its own gold, starter pack and products, and nothing moves between Covered Lot and Sealed Vials. Google Play's payments policy limits a virtual currency to the game it was bought for. A cross-promotion may give a skin, never gold.
+
+**Engine placement:** lives, the streak, Insight charges and any chest are meta (`PuzzleMeta`, `Shared.Client`, the server), never `PuzzleCore`, and the engine never reads a clock. A chest's draws would happen on the server, with a versioned odds table the client cannot predict.
+
+**Still to do:** none of this is built, and the greybox has none of it. Covered Lot's brief holds its design, and Covered Lot builds it in P15; its analytics events join §5 then, by addition. Sealed Vials' brief takes it when that session starts.
 
 ### 8. Mode rules and the daily
 
@@ -655,7 +679,7 @@ Covered Lot and Sealed Vials are built in parallel, each by its own Claude Code 
 
   Any other contract change is raised with the user first.
 - **Pins and bands:** a golden hash or another shared pin is never re-pinned without the user's approval, and bot bands are never re-recorded without it (Q53; Covered Lot plan, Appendix C change 7). Stop and ask first.
-- **Meta and economy:** meta rules and economy numbers kept in this file change only through small shared changes, agreed by both sessions and approved by the user (Covered Lot P14).
+- **Meta and economy:** meta rules and economy numbers kept in this file change only through small shared changes, agreed by both sessions and approved by the user (Covered Lot P14). The one exception: Covered Lot's P14 change came to the user without the Sealed Vials session, which had not started (U16); that session takes it when it starts.
 - **Records:** at each gate, each session adds a line to its own `HANDOFF.md`: the phase, the merge commit, the test counts in both cultures, and any approvals given. A phase that changes a type sketched here updates the sketch in the same branch.
 - **Playtest:** only one session runs the playtest on port 5019 at a time.
 - **Machine rules:** the rules for the machine both sessions run on (its other projects, its drives and its network mappings) live in each session's `HANDOFF.md`, not in this public file (U5, U6, U8).
@@ -675,7 +699,7 @@ Covered Lot and Sealed Vials are built in parallel, each by its own Claude Code 
 | The JSON pack container, `generatorVersion`, the pack writer in `PuzzleCore.Gen` and the golden pack pin | Covered Lot session | P7 (delivered) | `PackFile`, `PackJson`, `PackVersion` and `GeneratorVersion` are in `PuzzleCore.Packs`, and `LevelFingerprint.OfText` fingerprints a level text. Sort's packs use the container with game `Sort` (Q29), written by Sort's own writer. Jam's writer (`LotPackWriter`), build report and golden pins are Covered Lot's |
 | `PuzzleMeta` and the client-rules project `src/PuzzleClient` (`Interstitials.After`) | Covered Lot session | P8 (delivered) | `PuzzleMeta` holds `Gold`, `CurrencyCode`, `Money`, `ProductId`, `GoldPack` and `RealMoney.For`; `PuzzleClient` holds `Interstitials.After` and `RemoveAds.EntitlementOf`, as §7 sketches them. Both games use them as they are; prices are inputs (Q43) |
 | `bench`, the default `NodeBudget`s and the PuzzleCore-family consumer compile test | Covered Lot session | P9 (delivered) | Covered Lot's defaults are `LotBudgets` in `PuzzleCore.Jam`; shared code still takes every budget from its caller. Sort measures its own budgets as its core is built. The consumer compile test loads every project in `ProjectRules.UnityBoundProjects`, so Sort's modules join it there |
-| Meta rules and economy numbers in §7 | Covered Lot session, agreed with the Sealed Vials session and approved by the user | P14 | §7's "To design" list; none of it is built |
+| Meta rules and economy numbers in §7 | Covered Lot session, approved by the user; the Sealed Vials session had not started, so it takes them when it starts (U16) | Covered Lot: P14 (delivered at its gate) | §7's streak (Q103) and paid random rewards (Q106) bind both games, and "Lives, the life ad, Insight and the wallet" says which of those bind Sealed Vials. None of it is built. A rule Sealed Vials needs to differ comes to the user as a new shared change |
 | The shared client package (`Shared.Client`) | Whichever session reaches its Unity work first; the other extends it additively | Covered Lot: P11 (delivered) | `unity/shared-client` (`com.saturnwave.shared-client`, namespace `SharedClient`) holds `PlayCounters` (Q4, Q44) with `UtcInstant`, `UtcDay` and `GameSessionNumber`, and its own EditMode tests with their culture guard; `src/Shared.Client` builds the same files under the engine's guards. The interstitial counts that `LevelEndContext` needs join it with the ads SDK (Covered Lot P15), and the offer-screen logic, the analytics adapter, input and the UI kit as the games build them, by small additions |
 | The Unity editor version | Whichever session reaches its Unity work first | Covered Lot: the simple Unity UI after P5 (delivered) | Unity 6000.3.29f1, recorded below |
 | Sort's modules: `PuzzleCore.Sort`, Sort's events, its position solver, `SortClues`, its generator and its bots | Sealed Vials session | The Sealed Vials plan | Covered Lot assumes nothing from them. Any PuzzleCore change they need is small and additive (Q53) |
