@@ -37,22 +37,22 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void A_rate_is_hits_per_run_with_p5s_smoothed_binomial_spread()
         {
-            BandEstimate one = Value(BandStatistics.RateOf(new[] { new RunCounts(200, 200, 100) }));
-            BandEstimate two = Value(BandStatistics.RateOf(new[] { new RunCounts(200, 200, 150), new RunCounts(200, 200, 30) }));
+            BandEstimate one = Value(BandStatistics.RateOf(new[] { new RunCounts(Runs: 200, Whole: 200, Hits: 100) }));
+            BandEstimate two = Value(BandStatistics.RateOf(new[] { new RunCounts(Runs: 200, Whole: 200, Hits: 150), new RunCounts(Runs: 200, Whole: 200, Hits: 30) }));
 
             Assert.Equal(0.5, one.Value, Close);
             Assert.Equal(0.035355339059327376, one.StandardError, Close);
             Assert.Equal(0.45, two.Value, Close);
             Assert.Equal(0.020068126951430117, two.StandardError, Close);
             Assert.False(BandStatistics.RateOf(Array.Empty<RunCounts>()).HasValue);
-            Assert.Throws<ArgumentException>(() => BandStatistics.RateOf(new[] { new RunCounts(200, 100, 50) }));
+            Assert.Throws<ArgumentException>(() => BandStatistics.RateOf(new[] { new RunCounts(Runs: 200, Whole: 100, Hits: 50) }));
         }
 
         [Fact]
         public void A_share_is_a_ratio_of_sums_over_runs_with_p5s_delta_method()
         {
-            BandEstimate one = Value(BandStatistics.ShareOf(new[] { new RunCounts(200, 100, 50) }));
-            BandEstimate two = Value(BandStatistics.ShareOf(new[] { new RunCounts(200, 100, 50), new RunCounts(200, 40, 30) }));
+            BandEstimate one = Value(BandStatistics.ShareOf(new[] { new RunCounts(Runs: 200, Whole: 100, Hits: 50) }));
+            BandEstimate two = Value(BandStatistics.ShareOf(new[] { new RunCounts(Runs: 200, Whole: 100, Hits: 50), new RunCounts(Runs: 200, Whole: 40, Hits: 30) }));
 
             Assert.Equal(0.5, one.Value, Close);
             Assert.Equal(0.049995193925110246, one.StandardError, Close);
@@ -63,10 +63,10 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void A_share_with_an_empty_whole_has_no_estimate_and_bad_counts_are_refused()
         {
-            Assert.False(BandStatistics.ShareOf(new[] { new RunCounts(200, 0, 0) }).HasValue);
-            Assert.Throws<ArgumentOutOfRangeException>(() => BandStatistics.ShareOf(new[] { new RunCounts(200, 201, 0) }));
-            Assert.Throws<ArgumentOutOfRangeException>(() => BandStatistics.ShareOf(new[] { new RunCounts(200, 10, 11) }));
-            Assert.Throws<ArgumentOutOfRangeException>(() => BandStatistics.ShareOf(new[] { new RunCounts(0, 0, 0) }));
+            Assert.False(BandStatistics.ShareOf(new[] { new RunCounts(Runs: 200, Whole: 0, Hits: 0) }).HasValue);
+            Assert.Throws<ArgumentOutOfRangeException>(() => BandStatistics.ShareOf(new[] { new RunCounts(Runs: 200, Whole: 201, Hits: 0) }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BandStatistics.ShareOf(new[] { new RunCounts(Runs: 200, Whole: 10, Hits: 11) }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => BandStatistics.ShareOf(new[] { new RunCounts(Runs: 0, Whole: 0, Hits: 0) }));
         }
 
         [Fact]
@@ -95,7 +95,7 @@ namespace PuzzleCore.Tests.Gen
                 }
             }
 
-            BandEstimate retry = Value(BandStatistics.RetryOf(levels.Select(runs => new RunCounts(runs.Length, runs.Length, runs.Count(isWon => isWon)))));
+            BandEstimate retry = Value(BandStatistics.RetryOf(levels.Select(runs => new RunCounts(Runs: runs.Length, Whole: runs.Length, Hits: runs.Count(isWon => isWon)))));
 
             Assert.Equal((double)won / pairs, retry.Value, Close);
         }
@@ -103,8 +103,8 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void The_retrys_standard_error_is_the_delta_method_over_each_levels_binomial_wins()
         {
-            BandEstimate one = Value(BandStatistics.RetryOf(new[] { new RunCounts(4, 4, 2) }));
-            BandEstimate two = Value(BandStatistics.RetryOf(new[] { new RunCounts(200, 200, 160), new RunCounts(200, 200, 100) }));
+            BandEstimate one = Value(BandStatistics.RetryOf(new[] { new RunCounts(Runs: 4, Whole: 4, Hits: 2) }));
+            BandEstimate two = Value(BandStatistics.RetryOf(new[] { new RunCounts(Runs: 200, Whole: 200, Hits: 160), new RunCounts(Runs: 200, Whole: 200, Hits: 100) }));
 
             Assert.Equal(4.0 / 6, one.Value, Close);
             Assert.Equal(1.0 / 3, one.StandardError, Close);
@@ -115,9 +115,9 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void A_retry_needs_a_fail_and_two_runs_a_level_whose_whole_is_its_runs()
         {
-            Assert.False(BandStatistics.RetryOf(new[] { new RunCounts(200, 200, 200) }).HasValue);
-            Assert.Throws<ArgumentException>(() => BandStatistics.RetryOf(new[] { new RunCounts(200, 100, 50) }));
-            Assert.Throws<ArgumentException>(() => BandStatistics.RetryOf(new[] { new RunCounts(1, 1, 0) }));
+            Assert.False(BandStatistics.RetryOf(new[] { new RunCounts(Runs: 200, Whole: 200, Hits: 200) }).HasValue);
+            Assert.Throws<ArgumentException>(() => BandStatistics.RetryOf(new[] { new RunCounts(Runs: 200, Whole: 100, Hits: 50) }));
+            Assert.Throws<ArgumentException>(() => BandStatistics.RetryOf(new[] { new RunCounts(Runs: 1, Whole: 1, Hits: 0) }));
         }
 
         [Fact]
@@ -139,6 +139,10 @@ namespace PuzzleCore.Tests.Gen
         [InlineData(0.900, 0.010, 800, GoodWhen.AtMost, BandVerdict.NotMet)]
         [InlineData(0.794, 0.0046, 800, GoodWhen.AtMost, BandVerdict.Unsettled)]
         [InlineData(0.800, 0.000, 800, GoodWhen.AtMost, BandVerdict.Met)]
+        [InlineData(0.600, 0.010, 500, GoodWhen.Above, BandVerdict.Met)]
+        [InlineData(0.400, 0.010, 500, GoodWhen.Above, BandVerdict.NotMet)]
+        [InlineData(0.510, 0.010, 500, GoodWhen.Above, BandVerdict.Unsettled)]
+        [InlineData(0.500, 0.000, 500, GoodWhen.Above, BandVerdict.NotMet)]
         public void The_verdict_is_met_or_not_only_when_the_whole_interval_lies_on_one_side_of_the_line(
             double value, double standardError, int line, GoodWhen goodWhen, BandVerdict verdict)
         {
@@ -178,6 +182,12 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal(1000, new BandEstimate(0.99, 0.02).HighPerMille(1000));
             Assert.Equal(-60, new BandEstimate(-0.02, 0.02).LowPerMille(-1000));
             Assert.Equal(872, BandStatistics.PerMilleOf(2301, 2637));
+            Assert.Equal(-12, new BandEstimate(-0.0124, 0.01).NearestPerMille);
+            Assert.Equal(13, new BandEstimate(0.0125, 0.01).NearestPerMille);
+            Assert.Equal(-13, new BandEstimate(-0.0125, 0.01).NearestPerMille);
+            Assert.Equal(Option.Some((236, 764)), BandStatistics.WilsonPerMille(5, 10));
+            Assert.Equal(Option.Some((0, 278)), BandStatistics.WilsonPerMille(0, 10));
+            Assert.False(BandStatistics.WilsonPerMille(0, 0).HasValue);
             Assert.Throws<ArgumentOutOfRangeException>(() => BandStatistics.PerMilleOf(1, 0));
             Assert.Throws<ArgumentOutOfRangeException>(() => BandStatistics.PerMilleOf(3, 2));
         }

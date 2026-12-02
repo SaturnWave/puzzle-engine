@@ -24,6 +24,7 @@ namespace PuzzleCore.Tests.Gen
             foreach (GreyboxForm form in GreyboxBuild.Forms)
             {
                 LotSimFiles.Write(CutGreybox.Sim(form), SimFolder);
+                LotSimFiles.WriteLevelTexts(CutGreybox.Sim(form), SimFolder);
             }
         }
 
@@ -89,6 +90,23 @@ namespace PuzzleCore.Tests.Gen
 
             Assert.Equal((2, simReport + ": line 1 is not sim's header\n"), (badReport.ExitCode, badReport.Output));
             Assert.Equal((2, presentation + " does not read as a pc-presentation file\n"), (badPresentation.ExitCode, badPresentation.Output));
+        }
+
+        [Fact]
+        public void Bands_needs_every_level_sim_played_and_refuses_a_level_of_another_build()
+        {
+            string first = Path.Combine(SimFolder, "greybox-cli-a-0000.pc-lot");
+            File.Delete(Path.Combine(SimFolder, "greybox-cli-b-0012.pc-lot"));
+            CliResult missing = CliProcess.Run("bands", "greybox-cli", SimFolder, FormsFolder);
+            LotSimFiles.WriteLevelTexts(CutGreybox.Sim(GreyboxForm.B), SimFolder);
+            File.Copy(Path.Combine(SimFolder, "greybox-cli-a-0001.pc-lot"), first, overwrite: true);
+            CliResult otherBuild = CliProcess.Run("bands", "greybox-cli", SimFolder, FormsFolder);
+
+            Assert.Equal(2, missing.ExitCode);
+            Assert.StartsWith("cannot read " + Path.Combine(SimFolder, "greybox-cli-b-0012.pc-lot") + ": ", missing.Output, StringComparison.Ordinal);
+            Assert.Equal(
+                (2, "the files do not fit together: form greybox-cli-a: slot 0's level in sim's folder is not the pack's: sim played another build\n"),
+                (otherBuild.ExitCode, otherBuild.Output));
         }
 
         [Fact]

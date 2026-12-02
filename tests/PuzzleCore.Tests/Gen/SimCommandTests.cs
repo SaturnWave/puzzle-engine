@@ -75,9 +75,50 @@ namespace PuzzleCore.Tests.Gen
                     Assert.Equal(LotSimCsv.Write(expected), File.ReadAllText(Path.Combine(directory, LotSimFiles.SimFileName(expected.Pack)), Encoding.UTF8));
                     Assert.Equal(LotSimCsv.WriteFails(expected), File.ReadAllText(Path.Combine(directory, LotSimFiles.FailsFileName(expected.Pack)), Encoding.UTF8));
                     records += expected.Simulated.Count(level => level.Profiles.Any(profile => profile.Profile.Id == PuzzleCore.Bot.BotProfileId.Planner3 && profile.Fails > 0));
+
+                    // Every level's text, failed by Planner3 or not, so the bands command can tie the reports to the boards.
+                    Assert.All(expected.Simulated, level => Assert.Equal(
+                        PuzzleCore.Jam.LotText.Write(level.Built.Level),
+                        File.ReadAllText(Path.Combine(directory, LotPackFiles.LevelFileName(level.Id)), Encoding.UTF8)));
                 }
 
                 Assert.Equal(records, Directory.GetFiles(directory, "*.pc-record.json").Length);
+                Assert.Equal(26, Directory.GetFiles(directory, "*.pc-lot").Length);
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void Sim_with_a_greybox_plan_and_a_smaller_count_plays_only_each_forms_first_levels()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "puzzle-sim-greybox-" + Guid.NewGuid().ToString("N"));
+            string directory = Path.Combine(folder, "out");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string plan = Path.Combine(folder, "cut.plan.json");
+                File.WriteAllText(plan, CutGreybox.FirstCoupleOnly());
+
+                CliResult result = CliProcess.Run("sim", "greybox-cli", "5", directory, "--plan", plan);
+                string[] lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+                Assert.Equal(0, result.ExitCode);
+                Assert.Equal(13, lines.Length);
+                Assert.Equal(new[] { "form greybox-cli-a", "form greybox-cli-b" }, new[] { lines[0], lines[6] });
+                Assert.Matches("^simulated 5 levels of each form, greybox-cli-a and greybox-cli-b, [0-9]+ ms$", lines[12]);
+                foreach (GreyboxForm form in GreyboxBuild.Forms)
+                {
+                    // A level's runs do not depend on how many levels sim plays: its first 5 levels' rows of the full run.
+                    SimPack full = CutGreybox.Sim(form);
+                    string[] fullRows = LotSimCsv.Write(full).Split('\n');
+                    string expected = string.Join("\n", fullRows.Take(1 + (5 * 20))) + "\n";
+                    Assert.Equal(expected, File.ReadAllText(Path.Combine(directory, LotSimFiles.SimFileName(full.Pack)), Encoding.UTF8));
+                }
+
+                Assert.Equal(10, Directory.GetFiles(directory, "*.pc-lot").Length);
             }
             finally
             {

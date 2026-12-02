@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using PuzzleCore.Bot;
+using PuzzleCore.Bot.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Search;
@@ -28,18 +29,29 @@ namespace PuzzleCore.Gen
         /// <summary>The tenths of cleared_permille a report counts: 0 to 9.</summary>
         public const int Tenths = 10;
 
+        /// <summary>The fails at cleared_permille 700 or more (Q81's late tenths, 7-9).</summary>
+        public int LateFails => LateTenths.Sum(tenth => FailsByTenth[tenth]);
+
         /// <summary>The near misses at cleared_permille 700 or more (Q81's late tenths, 7-9).</summary>
-        public int LateNearMisses => Enumerable.Range(LotSim.LateFailFrom / 100, Tenths - (LotSim.LateFailFrom / 100)).Sum(tenth => NearMissesByTenth[tenth]);
+        public int LateNearMisses => LateTenths.Sum(tenth => NearMissesByTenth[tenth]);
 
         /// <summary>The fails without a worked-out cause.</summary>
         public int FailsWithoutCause => Fails - CapacityFails - DeductionFails - UnknownCauseFails;
+
+        private static IEnumerable<int> LateTenths => Enumerable.Range(LotSim.LateFailFrom / 100, Tenths - (LotSim.LateFailFrom / 100));
     }
 
-    /// <summary>A level of sim's reports: its id, slot, kind and rung, and each profile's tally in the reports' order.</summary>
+    /// <summary>A level of sim's reports: its id, slot, kind and rung, and each profile's tally.</summary>
     public sealed record SimReportLevel(LevelId Id, LevelIndex Slot, LevelKind Kind, Option<DeductionRung> Rung, IReadOnlyDictionary<BotProfileId, SimTally> Profiles);
 
     /// <summary>sim's two reports of one pack, read back: its levels in the reports' order.</summary>
     public sealed record SimReport(ReadOnlyArray<SimReportLevel> Levels);
+
+    /// <summary>{packId}.sim.csv as read: its file name, for the problems, and its text.</summary>
+    public sealed record SimCsvText(string FileName, string Text);
+
+    /// <summary>{packId}.sim-fails.csv as read: its file name, for the problems, and its text.</summary>
+    public sealed record SimFailsCsvText(string FileName, string Text);
 
     /// <summary>sim's two reports read back, or the first problem found, with the file and line it is on. Closed set.</summary>
     public abstract record SimReportResult
@@ -55,75 +67,94 @@ namespace PuzzleCore.Gen
     }
 
     /// <summary>
-    /// Reads sim's two reports of one pack back (P13's band rehearsal): {packId}.sim.csv and {packId}.sim-fails.csv, as
-    /// <see cref="LotSimCsv"/> writes them. Reading is strict: each header must be the writer's, every row must have its
-    /// fields, the names must be the reports' fixed names and the numbers invariant integers; a level must list every
-    /// profile with every end reason in the writer's order, and the fails report must count exactly each level's and
-    /// profile's fails and near misses. A report sim did not write is refused, never guessed at.
+    /// Reads sim's two reports of one Covered Lot pack back (P13's band rehearsal), as <see cref="LotSimCsv"/> writes them.
+    /// Reading is strict, and a report sim did not write is refused, never guessed at:
+    /// <list type="bullet">
+    /// <item>each header must be the writer's, and the last line must end with '\n';</item>
+    /// <item>a level lists Covered Lot's profiles in their order (<see cref="LotBots.Profiles"/>; another game appends its own
+    /// to the shared profile ids), each with every end reason in the writer's order, before the next level starts;</item>
+    /// <item>every field is the writer's: fixed names, and invariant integers with no sign or leading zero; a Covered Lot run
+    /// ends Won or SlotsFull, a fail's four near-miss counts add up to its runs and none is Unknown, its per mille is its
+    /// Yes count's, and the near-miss columns are empty on the other reasons; a profile's runs fit an int;</item>
+    /// <item>the fails report repeats no row, gives a cause and a losing move only where sim works them out (Planner3), and
+    /// counts exactly each level's and profile's fails and near misses.</item>
+    /// </list>
     /// </summary>
     public static class SimReportReader
     {
+        private static readonly BotProfileId[] Profiles = LotBots.Profiles.Select(profile => profile.Id).ToArray();
+
+        // The writer lists every member of the closed set, in its fixed order.
         private static readonly BotEndReason[] EndReasons = Enum.GetValues<BotEndReason>();
 
-        public static SimReportResult Read(string simCsv, string failsCsv, string simFileName, string failsFileName)
+        public static SimReportResult Read(SimCsvText sim, SimFailsCsvText fails)
         {
             var levels = new List<LevelBuilder>();
             var byId = new Dictionary<string, LevelBuilder>(StringComparer.Ordinal);
-            string? problem = ReadSim(simCsv, simFileName, levels, byId) ?? ReadFails(failsCsv, failsFileName, byId) ?? CheckFailsCounted(levels, failsFileName);
-            return problem is not null
-                ? new SimReportResult.Invalid(problem)
+            Option<string> problem = ReadSim(sim, levels, byId);
+            if (!problem.HasValue)
+            {
+                problem = ReadFails(fails, byId);
+            }
+
+            if (!problem.HasValue)
+            {
+                problem = levels.Select(level => level.FailsCounted()).FirstOrDefault(found => found.HasValue, Option.None<string>());
+            }
+
+            return problem.TryGet(out string? found)
+                ? new SimReportResult.Invalid(found.StartsWith("level ", StringComparison.Ordinal) ? fails.FileName + ": " + found : found)
                 : new SimReportResult.Read(new SimReport(ReadOnlyArray.CopyOf(levels.Select(level => level.Build()))));
         }
 
-        private static string? ReadSim(string text, string fileName, List<LevelBuilder> levels, Dictionary<string, LevelBuilder> byId)
+        private static Option<string> ReadSim(SimCsvText sim, List<LevelBuilder> levels, Dictionary<string, LevelBuilder> byId)
         {
-            if (!LinesOf(text).TryGet(out string[]? lines))
+            if (!LinesOf(sim.Text).TryGet(out string[]? lines))
             {
-                return fileName + ": the report does not end its last line with a line end, as sim writes it";
+                return Problem(sim.FileName + ": the report does not end its last line with a line end, as sim writes it");
             }
 
             if (lines[0] != LotSimCsv.Header)
             {
-                return fileName + ": line 1 is not sim's header";
+                return Problem(sim.FileName + ": line 1 is not sim's header");
             }
 
             int fields = LotSimCsv.Header.Split(',').Length;
             for (int index = 1; index < lines.Length; index++)
             {
-                string at = fileName + ": line " + Number(index + 1) + " ";
+                string at = sim.FileName + ": line " + Number(index + 1) + " ";
                 string[] row = lines[index].Split(',');
                 if (row.Length != fields)
                 {
-                    return at + "has " + Number(row.Length) + " fields, not " + Number(fields);
+                    return Problem(at + "has " + Number(row.Length) + " fields, not " + Number(fields));
                 }
 
                 if (!LevelId.Parse(row[0]).TryGet(out LevelId id) || !TryCount(row[1], out int slot) || !ContractNames.KindNamed(row[2]).TryGet(out LevelKind kind))
                 {
-                    return at + "does not start with a level id, a slot and a level kind";
+                    return Problem(at + "does not start with a level id, a slot and a level kind");
                 }
 
                 Option<DeductionRung> rung = row[3].Length == 0 ? Option.None<DeductionRung>() : ContractNames.RungNamed(row[3]);
                 if (row[3].Length > 0 && !rung.HasValue)
                 {
-                    return at + "has an unknown rung " + row[3];
+                    return Problem(at + "has an unknown rung " + row[3]);
                 }
 
                 if (!ProfileNamed(row[4]).TryGet(out BotProfileId profile) || !EndReasonNamed(row[5]).TryGet(out BotEndReason reason) || !TryCount(row[6], out int runs))
                 {
-                    return at + "does not name a profile, an end reason and its runs";
+                    return Problem(at + "does not name a profile, an end reason and its runs");
                 }
 
-                bool isFail = LotSim.IsFail(reason);
-                if (!TryCountOrEmpty(row[7], isFail, out int nearMissYes))
+                if (CountsProblem(row, reason, runs, out int nearMissYes).TryGet(out string? wrongCounts))
                 {
-                    return at + (isFail ? "has no near-miss count on a fail reason" : "has a near-miss count on a reason that is no fail");
+                    return Problem(at + wrongCounts);
                 }
 
                 if (!byId.TryGetValue(id.Value, out LevelBuilder? level))
                 {
                     if (levels.Count > 0 && !levels[^1].IsComplete)
                     {
-                        return at + "starts level " + id.Value + " before " + levels[^1].Id.Value + " lists every profile and end reason";
+                        return Problem(at + "starts level " + id.Value + " before " + levels[^1].Id.Value + " lists every profile and end reason");
                     }
 
                     level = new LevelBuilder(id, new LevelIndex(slot), kind, rung);
@@ -132,101 +163,152 @@ namespace PuzzleCore.Gen
                 }
                 else if (level != levels[^1])
                 {
-                    return at + "comes back to level " + id.Value + " after another level";
+                    return Problem(at + "comes back to level " + id.Value + " after another level");
                 }
 
-                string? wrong = level.AddRow(new LevelIndex(slot), kind, rung, profile, reason, runs, nearMissYes);
-                if (wrong is not null)
+                if (level.AddRow(new LevelIndex(slot), kind, rung, profile, reason, runs, nearMissYes).TryGet(out string? wrongRow))
                 {
-                    return at + wrong;
+                    return Problem(at + wrongRow);
                 }
             }
 
-            if (levels.Count > 0 && !levels[^1].IsComplete)
-            {
-                return fileName + ": level " + levels[^1].Id.Value + " does not list every profile and end reason";
-            }
-
-            return null;
+            return levels.Count > 0 && !levels[^1].IsComplete
+                ? Problem(sim.FileName + ": level " + levels[^1].Id.Value + " does not list every profile and end reason")
+                : Option.None<string>();
         }
 
-        private static string? ReadFails(string text, string fileName, Dictionary<string, LevelBuilder> byId)
+        private static Option<string> ReadFails(SimFailsCsvText fails, Dictionary<string, LevelBuilder> byId)
         {
-            if (!LinesOf(text).TryGet(out string[]? lines))
+            if (!LinesOf(fails.Text).TryGet(out string[]? lines))
             {
-                return fileName + ": the report does not end its last line with a line end, as sim writes it";
+                return Problem(fails.FileName + ": the report does not end its last line with a line end, as sim writes it");
             }
 
             if (lines[0] != LotSimCsv.FailsHeader)
             {
-                return fileName + ": line 1 is not sim's fails header";
+                return Problem(fails.FileName + ": line 1 is not sim's fails header");
             }
 
             int fields = LotSimCsv.FailsHeader.Split(',').Length;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             for (int index = 1; index < lines.Length; index++)
             {
-                string at = fileName + ": line " + Number(index + 1) + " ";
+                string at = fails.FileName + ": line " + Number(index + 1) + " ";
                 string[] row = lines[index].Split(',');
                 if (row.Length != fields)
                 {
-                    return at + "has " + Number(row.Length) + " fields, not " + Number(fields);
+                    return Problem(at + "has " + Number(row.Length) + " fields, not " + Number(fields));
                 }
 
                 if (!byId.TryGetValue(row[0], out LevelBuilder? level) || !TryCount(row[1], out int slot) || slot != level.Slot.Value)
                 {
-                    return at + "names a level and slot that sim's report does not list";
+                    return Problem(at + "names a level and slot that sim's report does not list");
                 }
 
                 if (!ProfileNamed(row[2]).TryGet(out BotProfileId profile)
                     || !NearMissNamed(row[3]).TryGet(out bool isYes)
                     || !TryCount(row[4], out int tenth) || tenth >= SimTally.Tenths
                     || !CauseNamed(row[5]).TryGet(out FailCauseName cause)
-                    || !TryCount(row[7], out int fails) || fails == 0)
+                    || !TryCount(row[7], out int count) || count == 0)
                 {
-                    return at + "does not hold a profile, a near miss, a tenth 0-9, a cause and a count above zero";
+                    return Problem(at + "does not hold a profile, a near miss, a tenth 0-9, a cause and a count above zero");
+                }
+
+                if (cause != FailCauseName.None && profile != BotProfileId.Planner3)
+                {
+                    return Problem(at + "gives a fail cause for " + BotNames.Of(profile) + ", whose causes sim never works out");
                 }
 
                 bool backFits = cause is FailCauseName.Capacity or FailCauseName.Deduction ? TryCount(row[6], out _) : row[6].Length == 0;
                 if (!backFits)
                 {
-                    return at + "has a losing_move_back that does not fit its cause";
+                    return Problem(at + "has a losing_move_back that does not fit its cause");
                 }
 
-                level.AddFails(profile, isYes, tenth, cause, fails);
+                if (!seen.Add(string.Join(",", row.Take(7))))
+                {
+                    return Problem(at + "repeats the fails of an earlier line");
+                }
+
+                level.AddFails(profile, isYes, tenth, cause, count);
             }
 
-            return null;
+            return Option.None<string>();
         }
 
-        private static string? CheckFailsCounted(IEnumerable<LevelBuilder> levels, string fileName)
+        /// <summary>
+        /// The problem with a sim row's counts after its runs, if any, with its near misses of Yes. A Covered Lot run ends Won
+        /// or SlotsFull, so no other reason counts runs. On a fail reason the four near-miss counts add up to the runs, none
+        /// is Unknown (sim stops on one), the per mille is the Yes count's (empty without runs) and the last-move mistakes with
+        /// a Yes are among the Yes; on any other reason the near-miss columns are empty. The mistake counts lie within the runs,
+        /// and the guesses are both counted or both empty.
+        /// </summary>
+        private static Option<string> CountsProblem(string[] row, BotEndReason reason, int runs, out int nearMissYes)
         {
-            foreach (LevelBuilder level in levels)
+            nearMissYes = 0;
+            if (runs > 0 && reason is not (BotEndReason.Won or BotEndReason.SlotsFull))
             {
-                string? wrong = level.FailsCounted();
-                if (wrong is not null)
-                {
-                    return fileName + ": " + wrong;
-                }
+                return Problem("counts runs that ended " + BotNames.Of(reason) + ", which a Covered Lot run never does");
             }
 
-            return null;
+            if (LotSim.IsFail(reason))
+            {
+                if (!TryCount(row[7], out nearMissYes) || !TryCount(row[8], out int no) || !TryCount(row[9], out int spareUnavailable)
+                    || !TryCount(row[10], out int unknown) || !TryCount(row[12], out int lastMoveMistakeYes))
+                {
+                    return Problem("has no near-miss count on a fail reason");
+                }
+
+                if ((long)nearMissYes + no + spareUnavailable + unknown != runs)
+                {
+                    return Problem("has near-miss counts that do not add up to its runs");
+                }
+
+                if (unknown > 0)
+                {
+                    return Problem("counts Unknown near misses, on which sim stops");
+                }
+
+                if (lastMoveMistakeYes > nearMissYes)
+                {
+                    return Problem("counts more last-move mistakes with a Yes than near misses of Yes");
+                }
+
+                bool perMilleFits = runs == 0
+                    ? row[11].Length == 0
+                    : TryCount(row[11], out int perMille) && perMille == BandStatistics.PerMilleOf(nearMissYes, runs);
+                if (!perMilleFits)
+                {
+                    return Problem("has a near-miss per mille that is not its counts'");
+                }
+            }
+            else if (row.Skip(7).Take(6).Any(field => field.Length > 0))
+            {
+                return Problem("has a near-miss count on a reason that is no fail");
+            }
+
+            if (!TryCount(row[13], out int withMistake) || !TryCount(row[14], out int lastMoveMistake) || withMistake > runs || lastMoveMistake > withMistake)
+            {
+                return Problem("does not count its runs with a mistake within its runs");
+            }
+
+            bool guessesFit = (row[15].Length == 0 && row[16].Length == 0) || (TryCount(row[15], out _) && TryCount(row[16], out _));
+            return guessesFit ? Option.None<string>() : Problem("has guesses that are neither both counted nor both empty");
         }
 
         /// <summary>The report's lines; None unless it ends its last line with '\n', as the writer ends every line.</summary>
         private static Option<string[]> LinesOf(string text) =>
             text.Length > 0 && text[^1] == '\n' ? Option.Some(text[..^1].Split('\n')) : Option.None<string[]>();
 
+        /// <summary>An invariant integer as the writer writes one: digits only, with no leading zero but in "0".</summary>
         private static bool TryCount(string text, out int count) =>
             int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out count) && (text == "0" || text[0] != '0');
 
-        private static bool TryCountOrEmpty(string text, bool expected, out int count)
-        {
-            count = 0;
-            return expected ? TryCount(text, out count) : text.Length == 0;
-        }
+        private static Option<string> Problem(string text) => Option.Some(text);
 
+        /// <summary>Covered Lot's profile of that fixed name; None for any other name.</summary>
         private static Option<BotProfileId> ProfileNamed(string name) =>
-            Enum.GetValues<BotProfileId>().Where(profile => BotNames.Of(profile) == name).Select(profile => Option.Some(profile)).FirstOrDefault(Option.None<BotProfileId>());
+            Profiles.Where(profile => BotNames.Of(profile) == name).Select(profile => Option.Some(profile)).FirstOrDefault(Option.None<BotProfileId>());
 
         private static Option<BotEndReason> EndReasonNamed(string name) =>
             EndReasons.Where(reason => BotNames.Of(reason) == name).Select(reason => Option.Some(reason)).FirstOrDefault(Option.None<BotEndReason>());
@@ -263,6 +345,7 @@ namespace PuzzleCore.Gen
         private sealed class LevelBuilder
         {
             private readonly List<(BotProfileId Profile, BotEndReason Reason, int Runs, int NearMissYes)> _rows = new();
+            private readonly Dictionary<BotProfileId, long> _runs = new();
             private readonly Dictionary<BotProfileId, ProfileFails> _fails = new();
 
             public LevelBuilder(LevelId id, LevelIndex slot, LevelKind kind, Option<DeductionRung> rung)
@@ -281,35 +364,36 @@ namespace PuzzleCore.Gen
 
             public Option<DeductionRung> Rung { get; }
 
-            private static int RowsPerLevel => Enum.GetValues<BotProfileId>().Length * EndReasons.Length;
-
             public bool IsComplete => _rows.Count == RowsPerLevel;
 
-            /// <summary>The row's problem, or null: each level lists every profile in order, each with every end reason in order.</summary>
-            public string? AddRow(LevelIndex slot, LevelKind kind, Option<DeductionRung> rung, BotProfileId profile, BotEndReason reason, int runs, int nearMissYes)
+            private static int RowsPerLevel => Profiles.Length * EndReasons.Length;
+
+            /// <summary>The row's problem, if any: each level lists Covered Lot's profiles in order, each with every end reason in order.</summary>
+            public Option<string> AddRow(LevelIndex slot, LevelKind kind, Option<DeductionRung> rung, BotProfileId profile, BotEndReason reason, int runs, int nearMissYes)
             {
                 if (slot != Slot || kind != Kind || !rung.Equals(Rung))
                 {
-                    return "gives level " + Id.Value + " another slot, kind or rung";
+                    return Problem("gives level " + Id.Value + " another slot, kind or rung");
                 }
 
-                BotProfileId[] profiles = Enum.GetValues<BotProfileId>();
                 int next = _rows.Count;
-                if (next >= RowsPerLevel || profile != profiles[next / EndReasons.Length] || reason != EndReasons[next % EndReasons.Length])
+                if (next >= RowsPerLevel || profile != Profiles[next / EndReasons.Length] || reason != EndReasons[next % EndReasons.Length])
                 {
-                    return "is not the next profile and end reason of level " + Id.Value;
+                    return Problem("is not the next profile and end reason of level " + Id.Value);
                 }
 
-                if (nearMissYes > runs)
+                long total = (_runs.TryGetValue(profile, out long before) ? before : 0) + runs;
+                if (total > int.MaxValue)
                 {
-                    return "counts more near misses than runs";
+                    return Problem("gives " + BotNames.Of(profile) + " more runs on level " + Id.Value + " than a report can count");
                 }
 
+                _runs[profile] = total;
                 _rows.Add((profile, reason, runs, nearMissYes));
-                return null;
+                return Option.None<string>();
             }
 
-            public void AddFails(BotProfileId profile, bool isYes, int tenth, FailCauseName cause, int fails)
+            public void AddFails(BotProfileId profile, bool isYes, int tenth, FailCauseName cause, int count)
             {
                 if (!_fails.TryGetValue(profile, out ProfileFails? counted))
                 {
@@ -317,85 +401,85 @@ namespace PuzzleCore.Gen
                     _fails.Add(profile, counted);
                 }
 
-                checked
+                // Long sums cannot overflow from a report's lines; FailsCounted then holds each to the int it must equal.
+                counted.ByTenth[tenth] += count;
+                if (isYes)
                 {
-                    counted.ByTenth[tenth] += fails;
-                    if (isYes)
-                    {
-                        counted.NearMissesByTenth[tenth] += fails;
-                    }
+                    counted.NearMissesByTenth[tenth] += count;
+                }
 
-                    switch (cause)
-                    {
-                        case FailCauseName.Capacity:
-                            counted.Capacity += fails;
-                            break;
-                        case FailCauseName.Deduction:
-                            counted.Deduction += fails;
-                            break;
-                        case FailCauseName.Unknown:
-                            counted.Unknown += fails;
-                            break;
-                        case FailCauseName.None:
-                            break;
-                        default:
-                            throw new InvalidOperationException("FailCauseName is a closed set.");
-                    }
+                switch (cause)
+                {
+                    case FailCauseName.Capacity:
+                        counted.Capacity += count;
+                        break;
+                    case FailCauseName.Deduction:
+                        counted.Deduction += count;
+                        break;
+                    case FailCauseName.Unknown:
+                        counted.Unknown += count;
+                        break;
+                    case FailCauseName.None:
+                        break;
+                    default:
+                        throw new InvalidOperationException("FailCauseName is a closed set.");
                 }
             }
 
-            /// <summary>Null when the fails report counts exactly each profile's fails and near misses; the problem otherwise.</summary>
-            public string? FailsCounted()
+            /// <summary>The problem, if any: the fails report must count exactly each profile's fails and near misses.</summary>
+            public Option<string> FailsCounted()
             {
-                foreach (BotProfileId profile in Enum.GetValues<BotProfileId>())
+                foreach (BotProfileId profile in Profiles)
                 {
-                    SimTally tally = TallyOf(profile);
+                    (int fails, int nearMisses) = RowCounts(profile);
                     ProfileFails counted = _fails.TryGetValue(profile, out ProfileFails? found) ? found : new ProfileFails();
-                    if (counted.ByTenth.Sum() != tally.Fails || counted.NearMissesByTenth.Sum() != tally.NearMisses)
+                    if (counted.ByTenth.Sum() != fails || counted.NearMissesByTenth.Sum() != nearMisses)
                     {
-                        return "level " + Id.Value + ", " + BotNames.Of(profile) + ": the fails report does not count the fails and near misses of sim's report";
+                        return Problem("level " + Id.Value + ", " + BotNames.Of(profile) + ": the fails report does not count the fails and near misses of sim's report");
                     }
                 }
 
-                return null;
+                return Option.None<string>();
             }
 
-            public SimReportLevel Build() => new(
-                Id,
-                Slot,
-                Kind,
-                Rung,
-                Enum.GetValues<BotProfileId>().ToDictionary(profile => profile, TallyOf));
+            /// <summary>The level's tallies; only once its rows and fails have been checked, so every count fits an int.</summary>
+            public SimReportLevel Build() => new(Id, Slot, Kind, Rung, Profiles.ToDictionary(profile => profile, TallyOf));
+
+            private (int Fails, int NearMisses) RowCounts(BotProfileId profile)
+            {
+                var fails = _rows.Where(row => row.Profile == profile && LotSim.IsFail(row.Reason)).ToList();
+                return (fails.Sum(row => row.Runs), fails.Sum(row => row.NearMissYes));
+            }
 
             private SimTally TallyOf(BotProfileId profile)
             {
-                var rows = _rows.Where(row => row.Profile == profile).ToList();
+                (int fails, int nearMisses) = RowCounts(profile);
                 ProfileFails counted = _fails.TryGetValue(profile, out ProfileFails? found) ? found : new ProfileFails();
                 return new SimTally(
-                    Runs: rows.Sum(row => row.Runs),
-                    Won: rows.Where(row => row.Reason == BotEndReason.Won).Sum(row => row.Runs),
-                    Fails: rows.Where(row => LotSim.IsFail(row.Reason)).Sum(row => row.Runs),
-                    NearMisses: rows.Where(row => LotSim.IsFail(row.Reason)).Sum(row => row.NearMissYes),
-                    FailsByTenth: ReadOnlyArray.CopyOf(counted.ByTenth),
-                    NearMissesByTenth: ReadOnlyArray.CopyOf(counted.NearMissesByTenth),
-                    CapacityFails: counted.Capacity,
-                    DeductionFails: counted.Deduction,
-                    UnknownCauseFails: counted.Unknown);
+                    Runs: _rows.Where(row => row.Profile == profile).Sum(row => row.Runs),
+                    Won: _rows.Where(row => row.Profile == profile && row.Reason == BotEndReason.Won).Sum(row => row.Runs),
+                    Fails: fails,
+                    NearMisses: nearMisses,
+                    FailsByTenth: ReadOnlyArray.CopyOf(counted.ByTenth.Select(count => checked((int)count))),
+                    NearMissesByTenth: ReadOnlyArray.CopyOf(counted.NearMissesByTenth.Select(count => checked((int)count))),
+                    CapacityFails: checked((int)counted.Capacity),
+                    DeductionFails: checked((int)counted.Deduction),
+                    UnknownCauseFails: checked((int)counted.Unknown));
             }
         }
 
         /// <summary>A profile's fails on one level as the fails report counts them.</summary>
         private sealed class ProfileFails
         {
-            public int[] ByTenth { get; } = new int[SimTally.Tenths];
+            public long[] ByTenth { get; } = new long[SimTally.Tenths];
 
-            public int[] NearMissesByTenth { get; } = new int[SimTally.Tenths];
+            public long[] NearMissesByTenth { get; } = new long[SimTally.Tenths];
 
-            public int Capacity { get; set; }
+            public long Capacity { get; set; }
 
-            public int Deduction { get; set; }
+            public long Deduction { get; set; }
 
-            public int Unknown { get; set; }
+            public long Unknown { get; set; }
         }
     }
 }

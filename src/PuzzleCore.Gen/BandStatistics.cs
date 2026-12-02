@@ -6,9 +6,9 @@ namespace PuzzleCore.Gen
 {
     /// <summary>
     /// An estimate as a proportion, with its standard error and its 95% interval (the estimate ± 1.96 standard errors).
-    /// The bands' statistics need a square root, so this is the one place in the generator that uses floating point: it is
-    /// offline and never ships (Gen is not Unity-bound), and every figure leaves it as an integer per mille, rounded by the
-    /// rules below, so a report reads the same on every machine.
+    /// The bands' statistics need a square root, so this file (the estimate and <see cref="BandStatistics"/>) is the one place
+    /// in the generator that uses floating point: it is offline and never ships (Gen is not Unity-bound), and every figure
+    /// leaves it as an integer per mille, rounded by the rules below, so a report reads the same on every machine.
     /// </summary>
     public readonly struct BandEstimate : IEquatable<BandEstimate>
     {
@@ -45,6 +45,9 @@ namespace PuzzleCore.Gen
         /// <summary>The interval's high end in per mille, rounded up (outwards), at most <paramref name="ceiling"/>.</summary>
         public int HighPerMille(int ceiling) => Math.Min(ceiling, checked((int)Math.Ceiling(High * 1000)));
 
+        /// <summary>The estimate in per mille, rounded to the nearest (half away from zero): a difference's, which has no counts.</summary>
+        public int NearestPerMille => checked((int)Math.Round(Value * 1000, MidpointRounding.AwayFromZero));
+
         public bool Equals(BandEstimate other) => Value.Equals(other.Value) && StandardError.Equals(other.StandardError);
 
         public override bool Equals(object? obj) => obj is BandEstimate other && Equals(other);
@@ -56,7 +59,10 @@ namespace PuzzleCore.Gen
         public static bool operator !=(BandEstimate left, BandEstimate right) => !left.Equals(right);
     }
 
-    /// <summary>One level's runs of one bot, counted for a share: the runs, how many fall in the share's whole, and how many of those are hits.</summary>
+    /// <summary>
+    /// One level's runs of one bot, counted for a share: the runs, how many fall in the share's whole, and how many of those
+    /// are hits. Build it with named arguments: the three are counts of runs.
+    /// </summary>
     public readonly record struct RunCounts(int Runs, int Whole, int Hits)
     {
         public RunCounts Validated() => Runs > 0 && Whole >= 0 && Whole <= Runs && Hits >= 0 && Hits <= Whole
@@ -72,6 +78,9 @@ namespace PuzzleCore.Gen
 
         /// <summary>Good at or below the line (the retry band: "more than 80%" is the bad side).</summary>
         AtMost,
+
+        /// <summary>Good only above the line ("more than 50%").</summary>
+        Above,
     }
 
     /// <summary>Q95's verdict on one condition. Closed set.</summary>
@@ -97,7 +106,7 @@ namespace PuzzleCore.Gen
                 throw new ArgumentOutOfRangeException(nameof(permille), permille, "A band's line is 0-1000 per mille.");
             }
 
-            if (goodWhen is not (GoodWhen.AtLeast or GoodWhen.AtMost))
+            if (goodWhen is not (GoodWhen.AtLeast or GoodWhen.AtMost or GoodWhen.Above))
             {
                 throw new ArgumentOutOfRangeException(nameof(goodWhen), goodWhen, "Unknown good side.");
             }
@@ -113,7 +122,7 @@ namespace PuzzleCore.Gen
         /// <summary>
         /// Q95's rule: met when the whole interval is on the good side of the line, not met when the whole of it is on the bad
         /// side, unsettled otherwise. The interval's ends are compared unrounded; touching the line counts as the good side
-        /// for "at least" and "at most" alike.
+        /// for "at least" and "at most", and as the bad side for "more than".
         /// </summary>
         public BandVerdict VerdictOn(BandEstimate estimate)
         {
@@ -122,6 +131,7 @@ namespace PuzzleCore.Gen
             {
                 GoodWhen.AtLeast => estimate.Low >= line ? BandVerdict.Met : estimate.High < line ? BandVerdict.NotMet : BandVerdict.Unsettled,
                 GoodWhen.AtMost => estimate.High <= line ? BandVerdict.Met : estimate.Low > line ? BandVerdict.NotMet : BandVerdict.Unsettled,
+                GoodWhen.Above => estimate.Low > line ? BandVerdict.Met : estimate.High <= line ? BandVerdict.NotMet : BandVerdict.Unsettled,
                 _ => throw new InvalidOperationException("GoodWhen is a closed set."),
             };
         }
@@ -258,6 +268,12 @@ namespace PuzzleCore.Gen
             double half = Z * Math.Sqrt((share * (1 - share) / whole) + (Z * Z / (4.0 * whole * whole))) / denominator;
             return Option.Some((Math.Max(0, centre - half), Math.Min(1, centre + half)));
         }
+
+        /// <summary>The Wilson interval of <see cref="Wilson"/> in per mille, rounded outwards; None when the whole is empty.</summary>
+        public static Option<(int Low, int High)> WilsonPerMille(int hits, int whole) =>
+            Wilson(hits, whole).TryGet(out (double Low, double High) interval)
+                ? Option.Some((checked((int)Math.Floor(interval.Low * 1000)), checked((int)Math.Ceiling(interval.High * 1000))))
+                : Option.None<(int, int)>();
 
         /// <summary>hits / whole in per mille, rounded down, as <see cref="PerMille.Of"/> rounds; whole must be positive.</summary>
         public static int PerMilleOf(long hits, long whole)

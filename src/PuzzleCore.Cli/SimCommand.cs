@@ -24,7 +24,8 @@ namespace PuzzleCore.Cli
     /// <para>
     /// A greybox plan (packs/jam/greybox/greybox-jam.plan.json) plays the first count levels of both forms the greybox
     /// build makes under the pack id, as the odds play them (<see cref="GreyboxSim"/>): each form's lines under its pack
-    /// id, and with outDir each form's reports and records under the form's pack id. A count past a form's length exits 2
+    /// id, and with outDir each form's reports and records under the form's pack id, with every played level's text
+    /// ({levelId}.pc-lot, <see cref="LotSimFiles.WriteLevelTexts"/>). A count past a form's length exits 2
     /// before the build; a plan that does not fit the build under the pack id exits 1, as the odds command does.
     /// </para>
     /// </summary>
@@ -84,7 +85,7 @@ namespace PuzzleCore.Cli
                 output.Write(Line(slot));
             }
 
-            if (outDirectory is not null && !Wrote(sim, outDirectory, output))
+            if (outDirectory is not null && !Wrote(sim, outDirectory, output, withEveryLevelText: false))
             {
                 return 2;
             }
@@ -153,7 +154,7 @@ namespace PuzzleCore.Cli
 
             foreach (SimPack form in forms)
             {
-                if (outDirectory is not null && !Wrote(form, outDirectory, output))
+                if (outDirectory is not null && !Wrote(form, outDirectory, output, withEveryLevelText: true))
                 {
                     return 2;
                 }
@@ -187,12 +188,20 @@ namespace PuzzleCore.Cli
             }
         }
 
-        /// <summary>Writes the reports and records, or says why it cannot.</summary>
-        private static bool Wrote(SimPack sim, string directory, TextWriter output)
+        /// <summary>
+        /// Writes the reports and records, or says why it cannot; on a greybox form, every level's text too, so the bands
+        /// command can tie the reports to the form's boards.
+        /// </summary>
+        private static bool Wrote(SimPack sim, string directory, TextWriter output, bool withEveryLevelText)
         {
             try
             {
                 LotSimFiles.Write(sim, directory);
+                if (withEveryLevelText)
+                {
+                    LotSimFiles.WriteLevelTexts(sim, directory);
+                }
+
                 return true;
             }
             catch (IOException problem)

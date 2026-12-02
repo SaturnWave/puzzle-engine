@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -12,7 +13,8 @@ namespace PuzzleCore.Cli
     /// "bands &lt;packId&gt; &lt;simDir&gt; &lt;formsDir&gt; [outDir]" (P13's rehearsal, Q95): the greybox bands' bot-side lines
     /// (<see cref="GreyboxBandLines"/>) from sim's two reports on each form of the greybox build under the pack id, which
     /// "sim &lt;packId&gt; &lt;count&gt; &lt;simDir&gt; --plan &lt;greybox plan&gt;" writes into simDir, and each form's pack and
-    /// presentation files in formsDir (packs/jam/greybox for the committed forms). It prints the report; with outDir it also
+    /// presentation files in formsDir (packs/jam/greybox for the committed forms), with the level texts sim played beside its
+    /// reports ({levelId}.pc-lot), which tie them to the forms' boards. It prints the report; with outDir it also
     /// writes it as {packId}.bands.txt, with {packId}.bands.csv and {packId}.bands-boards.csv (<see cref="GreyboxBandsReport"/>).
     /// No bot plays: the lines come from the files alone. Exit code 2, with the problem named, on bad arguments, a file it
     /// cannot read, a file that does not read as what it should be, files that do not fit together, or an output folder or
@@ -112,16 +114,32 @@ namespace PuzzleCore.Cli
                 return Option.None<GreyboxFormFiles>();
             }
 
-            switch (SimReportReader.Read(simText, failsText, simPath, failsPath))
+            SimReport report;
+            switch (SimReportReader.Read(new SimCsvText(simPath, simText), new SimFailsCsvText(failsPath, failsText)))
             {
                 case SimReportResult.Read sim:
-                    return Option.Some(new GreyboxFormFiles(pack.File, presentation.File, sim.Report));
+                    report = sim.Report;
+                    break;
                 case SimReportResult.Invalid invalid:
                     output.Write(invalid.Problem + "\n");
                     return Option.None<GreyboxFormFiles>();
                 default:
                     throw new InvalidOperationException("SimReportResult is a closed set.");
             }
+
+            // The level texts sim played, which tie its report to the pack's boards.
+            var played = new List<string>();
+            foreach (PackLevel level in pack.File.Levels)
+            {
+                if (!TextOf(Path.Combine(simDirectory, LotPackFiles.LevelFileName(level.Level)), output).TryGet(out string? playedText))
+                {
+                    return Option.None<GreyboxFormFiles>();
+                }
+
+                played.Add(playedText);
+            }
+
+            return Option.Some(new GreyboxFormFiles(pack.File, presentation.File, report, ReadOnlyArray.CopyOf(played)));
         }
 
         /// <summary>The file's text; None, with why written in one line, when it cannot be read.</summary>

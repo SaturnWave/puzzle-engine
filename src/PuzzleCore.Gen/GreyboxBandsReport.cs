@@ -25,6 +25,7 @@ namespace PuzzleCore.Gen
         {
             GoodWhen.AtLeast => "at_least",
             GoodWhen.AtMost => "at_most",
+            GoodWhen.Above => "above",
             _ => throw new ArgumentOutOfRangeException(nameof(goodWhen), goodWhen, "Unknown good side."),
         };
 
@@ -69,7 +70,7 @@ namespace PuzzleCore.Gen
         /// <summary>The figure's per mille: from its counts, rounded down; a difference's to the nearest.</summary>
         public static int PerMilleOf(BandFigure figure) => figure.Counts.TryGet(out FigureCounts? counts)
             ? BandStatistics.PerMilleOf(counts.Hits, counts.Whole)
-            : checked((int)Math.Round(figure.Estimate.Value * 1000, MidpointRounding.AwayFromZero));
+            : figure.Estimate.NearestPerMille;
 
         /// <summary>The interval's ends in per mille, rounded outwards: a share's within 0-1000, a difference's within -1000-1000.</summary>
         public static (int Low, int High) IntervalOf(BandFigure figure)
@@ -128,7 +129,7 @@ namespace PuzzleCore.Gen
                     foreach (BotProfileId profile in GreyboxBandLines.Profiles)
                     {
                         SimTally tally = level.Profiles[profile];
-                        Option<(double Low, double High)> wilson = BandStatistics.Wilson(tally.NearMisses, tally.Fails);
+                        Option<(int Low, int High)> wilson = BandStatistics.WilsonPerMille(tally.NearMisses, tally.Fails);
                         csv.Append(string.Join(",", new[]
                         {
                             Number(board.Couple),
@@ -149,8 +150,8 @@ namespace PuzzleCore.Gen
                             Number(tally.LateNearMisses),
                             Number(tally.DeductionFails),
                             tally.Fails > 0 ? Number(BandStatistics.PerMilleOf(tally.NearMisses, tally.Fails)) : string.Empty,
-                            wilson.TryGet(out (double Low, double High) bounds) ? Number(checked((int)Math.Floor(bounds.Low * 1000))) : string.Empty,
-                            wilson.HasValue ? Number(checked((int)Math.Ceiling(bounds.High * 1000))) : string.Empty,
+                            wilson.TryGet(out (int Low, int High) bounds) ? Number(bounds.Low) : string.Empty,
+                            wilson.HasValue ? Number(bounds.High) : string.Empty,
                         })).Append('\n');
                     }
                 }
@@ -190,7 +191,7 @@ namespace PuzzleCore.Gen
                     .Append(", 95% ").Append(Number(low)).Append(" to ").Append(Number(high));
                 foreach (BandCheck check in figure.Checks)
                 {
-                    text.Append("  [row ").Append(check.Band).Append(": ").Append(check.Line.GoodWhen == GoodWhen.AtLeast ? "at least " : "at most ")
+                    text.Append("  [row ").Append(check.Band).Append(": ").Append(SideOf(check.Line.GoodWhen))
                         .Append(Number(check.Line.PerMille)).Append(" is good: ").Append(BandNames.Of(check.Verdict))
                         .Append(check.BesidePlayers ? ", beside the players' line" : string.Empty).Append(']');
                 }
@@ -221,8 +222,16 @@ namespace PuzzleCore.Gen
 
         /// <summary>Whether some run of a shown profile failed at cleared_permille 700 or more on either of the board's levels.</summary>
         private static bool LateFailSeen(BandBoard board) =>
-            new[] { board.Covered, board.Plain }.Any(level => GreyboxBandLines.Profiles.Any(profile =>
-                Enumerable.Range(LotSim.LateFailFrom / 100, SimTally.Tenths - (LotSim.LateFailFrom / 100)).Any(tenth => level.Profiles[profile].FailsByTenth[tenth] > 0)));
+            new[] { board.Covered, board.Plain }.Any(level => GreyboxBandLines.Profiles.Any(profile => level.Profiles[profile].LateFails > 0));
+
+        /// <summary>The good side's words before the line, in the printed report.</summary>
+        private static string SideOf(GoodWhen goodWhen) => goodWhen switch
+        {
+            GoodWhen.AtLeast => "at least ",
+            GoodWhen.AtMost => "at most ",
+            GoodWhen.Above => "more than ",
+            _ => throw new ArgumentOutOfRangeException(nameof(goodWhen), goodWhen, "Unknown good side."),
+        };
 
         private static string Tenths(int tenths) =>
             string.Concat(Number(tenths / 10), ".", Number(tenths % 10));

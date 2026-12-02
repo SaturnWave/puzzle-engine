@@ -78,7 +78,10 @@ namespace PuzzleCore.Gen
         public bool LateFailPossible => LatestFailPerMille.TryGet(out int latest) && latest >= LotSim.LateFailFrom;
     }
 
-    /// <summary>A board of the greybox test: a couple's first or second board, its counts, and its level in each form, covered and plain.</summary>
+    /// <summary>
+    /// A board of the greybox test: a couple's first or second board, its counts, and its level in each form, covered and
+    /// plain. Build it with named arguments: the covered and the plain level are of one type.
+    /// </summary>
     public sealed record BandBoard(int Couple, CoupleBoard Board, BoardFacts Facts, SimReportLevel Covered, SimReportLevel Plain)
     {
         /// <summary>The board's level of the given kind.</summary>
@@ -90,7 +93,7 @@ namespace PuzzleCore.Gen
         };
     }
 
-    /// <summary>A figure's count: its hits out of its whole.</summary>
+    /// <summary>A figure's count: its hits out of its whole. Build it with named arguments.</summary>
     public sealed record FigureCounts(long Hits, long Whole);
 
     /// <summary>A band's line applied to a figure: the band's row (Q95), its line and the verdict; beside players when the row is judged on testers.</summary>
@@ -112,7 +115,10 @@ namespace PuzzleCore.Gen
     /// <summary>A profile's fails and near misses on the boards of one kind, by tenth of cleared_permille (0-9).</summary>
     public sealed record TenthCounts(BotProfileId Profile, BandLevels Levels, ReadOnlyArray<int> Fails, ReadOnlyArray<int> NearMisses);
 
-    /// <summary>How many of a form's levels Planner3 failed at least once: the levels whose first failed run sim writes as a record.</summary>
+    /// <summary>
+    /// How many of a form's levels Planner3 failed at least once, of how many: the levels whose first failed run sim writes as
+    /// a record. Build it with named arguments: both are counts of levels.
+    /// </summary>
     public sealed record FailRecordLevels(PackId Form, int Levels, int Of);
 
     /// <summary>The bot-side lines of the greybox bands, with what they were computed from.</summary>
@@ -137,8 +143,12 @@ namespace PuzzleCore.Gen
         public sealed record Invalid(string Problem) : GreyboxBotLinesResult;
     }
 
-    /// <summary>One greybox form's files: its pack, its presentation file and sim's report of it.</summary>
-    public sealed record GreyboxFormFiles(PackFile Pack, PresentationFile Presentation, SimReport Sim);
+    /// <summary>
+    /// One greybox form's files: its pack, its presentation file, sim's report of it, and the level texts sim played, in slot
+    /// order (the {levelId}.pc-lot files sim's greybox route writes beside its reports). The texts tie sim's report to the
+    /// pack's boards: a report carries level ids, kinds and rungs, which another build of the same pack id can share.
+    /// </summary>
+    public sealed record GreyboxFormFiles(PackFile Pack, PresentationFile Presentation, SimReport Sim, ReadOnlyArray<string> PlayedTexts);
 
     /// <summary>
     /// The greybox bands' bot-side lines (P13, Q95), rehearsed on sim's runs before testers exist: from sim's reports on both
@@ -150,7 +160,8 @@ namespace PuzzleCore.Gen
     /// <item>near_miss_of_fails: the shared near miss (the +1 spare would have won) per fail: row 1's bot condition, at least
     /// 500‰ of Planner3's covered fails, and row 5's, below 300‰ is the bad side; also by slack (measure 1).</item>
     /// <item>late_of_near_misses: near misses at cleared_permille 700 or more, per near miss, on the boards where a fail can
-    /// land that late (<see cref="BoardFacts"/>): Planner3's figure beside row 2, which players decide.</item>
+    /// land that late (<see cref="BoardFacts"/>): Planner3's figure beside row 2 (more than 500‰ is good), which players
+    /// decide.</item>
     /// <item>retry_won: the next free retry's win rate of a bot that remembers nothing (<see cref="BandStatistics.RetryOf"/>),
     /// beside row 4 (more than 800‰ is the bad side), which players decide: a player remembers the covers a failed attempt
     /// lifted (Q42), a bot does not, so the bot's figure is the retry without that memory.</item>
@@ -170,17 +181,22 @@ namespace PuzzleCore.Gen
         public static BandLine UnfairCoreNearMiss { get; } = new(permille: 300, goodWhen: GoodWhen.AtLeast);
 
         /// <summary>Q95 row 2: more than 50% of covered near misses land at cleared_permille 700 or more.</summary>
-        public static BandLine LateNearMiss { get; } = new(permille: 500, goodWhen: GoodWhen.AtLeast);
+        public static BandLine LateNearMiss { get; } = new(permille: 500, goodWhen: GoodWhen.Above);
 
         /// <summary>Q95 row 4: a next free retry that wins more than 80% rebuilds the fail too cheaply.</summary>
         public static BandLine CheapRetry { get; } = new(permille: 800, goodWhen: GoodWhen.AtMost);
 
         public static GreyboxBotLinesResult Of(PackId pack, GreyboxFormFiles formA, GreyboxFormFiles formB)
         {
-            string? problem = FormProblem(pack, GreyboxForm.A, formA) ?? FormProblem(pack, GreyboxForm.B, formB);
-            if (problem is not null)
+            Option<string> problem = FormProblem(pack, GreyboxForm.A, formA);
+            if (!problem.HasValue)
             {
-                return new GreyboxBotLinesResult.Invalid(problem);
+                problem = FormProblem(pack, GreyboxForm.B, formB);
+            }
+
+            if (problem.TryGet(out string? formProblem))
+            {
+                return new GreyboxBotLinesResult.Invalid(formProblem);
             }
 
             if (formA.Pack.Levels.Count != formB.Pack.Levels.Count || formA.Pack.Levels.Count < GreyboxPlan.WarmUpSlots + 2 || (formA.Pack.Levels.Count - GreyboxPlan.WarmUpSlots) % 2 != 0)
@@ -201,10 +217,15 @@ namespace PuzzleCore.Gen
 
                 if (!FactsOf(covered, plain, slot).TryGet(out BoardFacts? facts))
                 {
-                    return new GreyboxBotLinesResult.Invalid("slot " + Number(slot) + "'s two levels are not one board: their texts do not load or differ in vehicles, bays or slack");
+                    return new GreyboxBotLinesResult.Invalid("slot " + Number(slot) + "'s two levels are not one board: the plain text is not the covered one without its covers and tags, or the two differ in slack");
                 }
 
-                boards.Add(new BandBoard((slot - GreyboxPlan.WarmUpSlots) / 2, board, facts, covered.Sim.Levels[slot], plain.Sim.Levels[slot]));
+                boards.Add(new BandBoard(
+                    Couple: (slot - GreyboxPlan.WarmUpSlots) / 2,
+                    Board: board,
+                    Facts: facts,
+                    Covered: covered.Sim.Levels[slot],
+                    Plain: plain.Sim.Levels[slot]));
             }
 
             int[] runCounts = boards
@@ -220,14 +241,17 @@ namespace PuzzleCore.Gen
             return new GreyboxBotLinesResult.Computed(new GreyboxBotLines(
                 pack,
                 ReadOnlyArray.CopyOf(boards),
-                ReadOnlyArray.CopyOf(FiguresOf(boards)),
+                FiguresOf(boards),
                 ReadOnlyArray.CopyOf(TenthsOf(boards)),
                 ReadOnlyArray.Of(FailRecordsOf(formA), FailRecordsOf(formB)),
                 runCounts[0]));
         }
 
-        /// <summary>The form's problem, or null: its pack id, presentation and sim report must all be the form's, level for level.</summary>
-        private static string? FormProblem(PackId pack, GreyboxForm form, GreyboxFormFiles files)
+        /// <summary>
+        /// The form's problem, if any: its pack id, presentation file, sim report and the texts sim played must all be the
+        /// form's, level for level.
+        /// </summary>
+        private static Option<string> FormProblem(PackId pack, GreyboxForm form, GreyboxFormFiles files)
         {
             PackId formPack = GreyboxBuild.FormPackOf(pack, form).TryGet(out PackId found)
                 ? found
@@ -235,15 +259,16 @@ namespace PuzzleCore.Gen
             string name = "form " + formPack.Value;
             if (files.Pack.Pack != formPack || files.Presentation.Pack != formPack)
             {
-                return name + ": the pack or presentation file is another pack's";
+                return Option.Some(name + ": the pack or presentation file is another pack's");
             }
 
-            if (files.Presentation.Levels.Count != files.Pack.Levels.Count || files.Sim.Levels.Count != files.Pack.Levels.Count)
+            int levels = files.Pack.Levels.Count;
+            if (files.Presentation.Levels.Count != levels || files.Sim.Levels.Count != levels || files.PlayedTexts.Count != levels)
             {
-                return name + ": the pack, its presentation file and sim's report do not hold the same levels";
+                return Option.Some(name + ": the pack, its presentation file, sim's report and the levels sim played do not hold the same levels");
             }
 
-            for (int slot = 0; slot < files.Pack.Levels.Count; slot++)
+            for (int slot = 0; slot < levels; slot++)
             {
                 PackLevel level = files.Pack.Levels[slot];
                 PresentationLevel graded = files.Presentation.Levels[slot];
@@ -254,25 +279,33 @@ namespace PuzzleCore.Gen
                     && simulated.Rung.Equals(graded.Grade.Deduction.TryGet(out DeductionGrade.Graded? deduction) ? Option.Some(deduction.Rung) : Option.None<DeductionRung>());
                 if (!sameLevel)
                 {
-                    return name + ": slot " + Number(slot) + " is not the same level in the pack, its presentation file and sim's report";
+                    return Option.Some(name + ": slot " + Number(slot) + " is not the same level in the pack, its presentation file and sim's report");
+                }
+
+                if (files.PlayedTexts[slot] != level.Text)
+                {
+                    return Option.Some(name + ": slot " + Number(slot) + "'s level in sim's folder is not the pack's: sim played another build");
                 }
             }
 
-            return null;
+            return Option.None<string>();
         }
 
-        /// <summary>The board's counts, read from the plain level's text and checked against the covered one's; None when they are not one board.</summary>
+        /// <summary>
+        /// The board's counts, read from the plain level; None unless the two levels are one board: the plain level's text is
+        /// the covered one's without its covers and tags, and both have the same slack.
+        /// </summary>
         private static Option<BoardFacts> FactsOf(GreyboxFormFiles covered, GreyboxFormFiles plain, int slot)
         {
-            if (!LevelOf(plain.Pack.Levels[slot].Text).TryGet(out LotLevel? plainLevel) || !LevelOf(covered.Pack.Levels[slot].Text).TryGet(out LotLevel? coveredLevel))
+            string plainText = plain.Pack.Levels[slot].Text;
+            if (WithoutCovers(covered.Pack.Levels[slot].Text) != plainText || !LevelOf(plainText).TryGet(out LotLevel? plainLevel))
             {
                 return Option.None<BoardFacts>();
             }
 
             Option<int> plainSlack = SlackOf(plainLevel, plain.Presentation.Levels[slot]);
-            bool oneBoard = plainLevel.VehicleCount == coveredLevel.VehicleCount && plainLevel.Bays.Value == coveredLevel.Bays.Value
-                && plainSlack.HasValue && plainSlack.Equals(SlackOf(coveredLevel, covered.Presentation.Levels[slot]));
-            return oneBoard && plainSlack.TryGet(out int slack)
+            bool sameSlack = plainSlack.HasValue && plainSlack.Equals(SlackOf(plainLevel, covered.Presentation.Levels[slot]));
+            return sameSlack && plainSlack.TryGet(out int slack)
                 ? Option.Some(new BoardFacts(
                     vehicles: plainLevel.VehicleCount,
                     bays: plainLevel.Bays.Value,
@@ -280,6 +313,12 @@ namespace PuzzleCore.Gen
                     slack: slack))
                 : Option.None<BoardFacts>();
         }
+
+        /// <summary>A level text with its covers and tags taken off: the "covers=" and "clues=" lines emptied (pc-lot r=1).</summary>
+        private static string WithoutCovers(string text) => string.Join("\n", text.Split('\n').Select(line =>
+            line.StartsWith("covers=", StringComparison.Ordinal) ? "covers="
+            : line.StartsWith("clues=", StringComparison.Ordinal) ? "clues="
+            : line));
 
         private static Option<LotLevel> LevelOf(string text) =>
             LotText.Read(text) is LotTextResult.Read read && LotLoader.Load(read.Definition) is LoadResult.Loaded loaded
@@ -291,17 +330,25 @@ namespace PuzzleCore.Gen
                 ? Option.Some(level.Bays.Value - peakPar.Value)
                 : Option.None<int>();
 
-        private static IEnumerable<BandFigure> FiguresOf(IReadOnlyList<BandBoard> boards)
+        /// <summary>
+        /// The figures of these boards, in a fixed order: per profile, the first attempt's win rate, the near misses of fails,
+        /// the late near misses on the boards where a late fail is possible and the next free retry, each covered, plain and
+        /// covered minus plain; then the reference bot's near misses by slack, and its covered fails by cause. A figure whose
+        /// whole is empty is left out, with its difference.
+        /// </summary>
+        public static ReadOnlyArray<BandFigure> FiguresOf(IReadOnlyList<BandBoard> boards) => ReadOnlyArray.CopyOf(FiguresIn(boards));
+
+        private static IEnumerable<BandFigure> FiguresIn(IReadOnlyList<BandBoard> boards)
         {
             foreach (BotProfileId profile in Profiles)
             {
                 bool reference = profile == BotProfileId.Planner3;
-                foreach (BandFigure figure in Paired("won_of_runs", profile, boards, Option.None<int>(), tally => new RunCounts(tally.Runs, tally.Runs, tally.Won), BandStatistics.RateOf))
+                foreach (BandFigure figure in Paired("won_of_runs", profile, boards, Option.None<int>(), tally => new RunCounts(Runs: tally.Runs, Whole: tally.Runs, Hits: tally.Won), BandStatistics.RateOf, SumsOf))
                 {
                     yield return figure;
                 }
 
-                foreach (BandFigure figure in Paired("near_miss_of_fails", profile, boards, Option.None<int>(), tally => new RunCounts(tally.Runs, tally.Fails, tally.NearMisses), BandStatistics.ShareOf))
+                foreach (BandFigure figure in Paired("near_miss_of_fails", profile, boards, Option.None<int>(), tally => new RunCounts(Runs: tally.Runs, Whole: tally.Fails, Hits: tally.NearMisses), BandStatistics.ShareOf, SumsOf))
                 {
                     yield return reference && figure.Levels == BandLevels.Covered
                         ? figure with { Checks = ReadOnlyArray.Of(Check("1", CoreWorksNearMiss, figure, besidePlayers: false), Check("5", UnfairCoreNearMiss, figure, besidePlayers: false)) }
@@ -309,14 +356,14 @@ namespace PuzzleCore.Gen
                 }
 
                 IReadOnlyList<BandBoard> lateBoards = boards.Where(board => board.Facts.LateFailPossible).ToList();
-                foreach (BandFigure figure in Paired("late_of_near_misses", profile, lateBoards, Option.None<int>(), tally => new RunCounts(tally.Runs, tally.NearMisses, tally.LateNearMisses), BandStatistics.ShareOf))
+                foreach (BandFigure figure in Paired("late_of_near_misses", profile, lateBoards, Option.None<int>(), tally => new RunCounts(Runs: tally.Runs, Whole: tally.NearMisses, Hits: tally.LateNearMisses), BandStatistics.ShareOf, SumsOf))
                 {
                     yield return reference && figure.Levels == BandLevels.Covered
                         ? figure with { Checks = ReadOnlyArray.Of(Check("2", LateNearMiss, figure, besidePlayers: true)) }
                         : figure;
                 }
 
-                foreach (BandFigure figure in Paired("retry_won", profile, boards, Option.None<int>(), tally => new RunCounts(tally.Runs, tally.Runs, tally.Won), BandStatistics.RetryOf, PairsOf))
+                foreach (BandFigure figure in Paired("retry_won", profile, boards, Option.None<int>(), tally => new RunCounts(Runs: tally.Runs, Whole: tally.Runs, Hits: tally.Won), BandStatistics.RetryOf, PairsOf))
                 {
                     yield return reference && figure.Levels != BandLevels.CoveredMinusPlain
                         ? figure with { Checks = ReadOnlyArray.Of(Check("4", CheapRetry, figure, besidePlayers: true)) }
@@ -328,7 +375,7 @@ namespace PuzzleCore.Gen
             foreach (int slack in boards.Select(board => board.Facts.Slack).Distinct().OrderBy(slack => slack))
             {
                 IReadOnlyList<BandBoard> atSlack = boards.Where(board => board.Facts.Slack == slack).ToList();
-                foreach (BandFigure figure in Paired("near_miss_of_fails", BotProfileId.Planner3, atSlack, Option.Some(slack), tally => new RunCounts(tally.Runs, tally.Fails, tally.NearMisses), BandStatistics.ShareOf))
+                foreach (BandFigure figure in Paired("near_miss_of_fails", BotProfileId.Planner3, atSlack, Option.Some(slack), tally => new RunCounts(Runs: tally.Runs, Whole: tally.Fails, Hits: tally.NearMisses), BandStatistics.ShareOf, SumsOf))
                 {
                     yield return figure;
                 }
@@ -337,7 +384,7 @@ namespace PuzzleCore.Gen
             // The screens pay-to-peek compares (Q96): Planner3's covered fails by cause, worked out by sim.
             foreach ((string measure, Func<SimTally, int> part) in new (string, Func<SimTally, int>)[] { ("deduction_of_fails", tally => tally.DeductionFails), ("capacity_of_fails", tally => tally.CapacityFails) })
             {
-                if (One(BandLevels.Covered, BotProfileId.Planner3, boards, measure, Option.None<int>(), tally => new RunCounts(tally.Runs, tally.Fails, part(tally)), BandStatistics.ShareOf).TryGet(out BandFigure? figure))
+                if (One(BandLevels.Covered, BotProfileId.Planner3, boards, measure, Option.None<int>(), tally => new RunCounts(Runs: tally.Runs, Whole: tally.Fails, Hits: part(tally)), BandStatistics.ShareOf, SumsOf).TryGet(out BandFigure? figure))
                 {
                     yield return figure;
                 }
@@ -352,7 +399,7 @@ namespace PuzzleCore.Gen
             Option<int> slack,
             Func<SimTally, RunCounts> counts,
             Func<IEnumerable<RunCounts>, Option<BandEstimate>> estimate,
-            Func<IEnumerable<RunCounts>, FigureCounts>? countsOf = null)
+            Func<IEnumerable<RunCounts>, FigureCounts> countsOf)
         {
             Option<BandFigure> covered = One(BandLevels.Covered, profile, boards, measure, slack, counts, estimate, countsOf);
             Option<BandFigure> plain = One(BandLevels.Plain, profile, boards, measure, slack, counts, estimate, countsOf);
@@ -378,21 +425,21 @@ namespace PuzzleCore.Gen
             Option<int> slack,
             Func<SimTally, RunCounts> counts,
             Func<IEnumerable<RunCounts>, Option<BandEstimate>> estimate,
-            Func<IEnumerable<RunCounts>, FigureCounts>? countsOf = null)
+            Func<IEnumerable<RunCounts>, FigureCounts> countsOf)
         {
             RunCounts[] perLevel = boards.Select(board => counts(board.LevelOf(levels).Profiles[profile])).ToArray();
-            FigureCounts figureCounts = (countsOf ?? SumsOf)(perLevel);
+            FigureCounts figureCounts = countsOf(perLevel);
             return estimate(perLevel).TryGet(out BandEstimate found)
                 ? Option.Some(new BandFigure(measure, profile, levels, slack, Option.Some(figureCounts), found, ReadOnlyArray.Empty<BandCheck>()))
                 : Option.None<BandFigure>();
         }
 
-        private static FigureCounts SumsOf(IEnumerable<RunCounts> levels) => new(levels.Sum(level => (long)level.Hits), levels.Sum(level => (long)level.Whole));
+        private static FigureCounts SumsOf(IEnumerable<RunCounts> levels) => new(Hits: levels.Sum(level => (long)level.Hits), Whole: levels.Sum(level => (long)level.Whole));
 
         /// <summary>The retry's count: the ordered pairs of two different runs on a level whose first failed, and of those the pairs whose second won.</summary>
         private static FigureCounts PairsOf(IEnumerable<RunCounts> levels) => new(
-            levels.Sum(level => (long)(level.Runs - level.Hits) * level.Hits),
-            levels.Sum(level => (long)(level.Runs - level.Hits) * (level.Runs - 1)));
+            Hits: levels.Sum(level => (long)(level.Runs - level.Hits) * level.Hits),
+            Whole: levels.Sum(level => (long)(level.Runs - level.Hits) * (level.Runs - 1)));
 
         private static BandCheck Check(string band, BandLine line, BandFigure figure, bool besidePlayers) => new(band, line, line.VerdictOn(figure.Estimate), besidePlayers);
 
@@ -413,9 +460,9 @@ namespace PuzzleCore.Gen
         }
 
         private static FailRecordLevels FailRecordsOf(GreyboxFormFiles form) => new(
-            form.Pack.Pack,
-            form.Sim.Levels.Count(level => level.Profiles[BotProfileId.Planner3].Fails > 0),
-            form.Sim.Levels.Count);
+            Form: form.Pack.Pack,
+            Levels: form.Sim.Levels.Count(level => level.Profiles[BotProfileId.Planner3].Fails > 0),
+            Of: form.Sim.Levels.Count);
 
         private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
     }

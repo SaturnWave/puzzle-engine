@@ -43,14 +43,21 @@ namespace PuzzleCore.Tests.Support
         /// <summary>The form graded as the greybox command writes it.</summary>
         public static GradedLotPack Graded(GreyboxForm form) => GradedValue.Value[IndexOf(form)];
 
-        /// <summary>The form's files as the bands command reads them: its pack and presentation file, and sim's reports read back.</summary>
+        /// <summary>
+        /// The form's files as the bands command reads them: its pack and presentation file, sim's reports read back, and the
+        /// level texts sim played.
+        /// </summary>
         public static GreyboxFormFiles Files(GreyboxForm form)
         {
             SimPack sim = Sim(form);
-            SimReport report = SimReportReader.Read(LotSimCsv.Write(sim), LotSimCsv.WriteFails(sim), "sim.csv", "sim-fails.csv") is SimReportResult.Read read
+            SimReport report = SimReportReader.Read(new SimCsvText("sim.csv", LotSimCsv.Write(sim)), new SimFailsCsvText("sim-fails.csv", LotSimCsv.WriteFails(sim))) is SimReportResult.Read read
                 ? read.Report
                 : throw new InvalidOperationException("sim's own reports no longer read back.");
-            return new GreyboxFormFiles(LotPackWriter.ContainerOf(Graded(form)), Graded(form).Presentation, report);
+            return new GreyboxFormFiles(
+                LotPackWriter.ContainerOf(Graded(form)),
+                Graded(form).Presentation,
+                report,
+                ReadOnlyArray.CopyOf(sim.Simulated.Select(level => LotText.Write(level.Built.Level))));
         }
 
         /// <summary>
