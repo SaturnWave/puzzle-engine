@@ -5,7 +5,7 @@ namespace PuzzleCore.Cli
 {
     internal static class Program
     {
-        private const string Usage = "usage:\n  PuzzleCore.Cli demo\n  PuzzleCore.Cli replay <level.pc-lot> <record.json>\n  PuzzleCore.Cli validate [--pack <pack.json>]... <record.json>...\n  PuzzleCore.Cli gen <packId> <count> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli sim <packId> <count> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli rungs <packPrefix> <packCount> <slotCount> [--plan <plan.json>]\n  PuzzleCore.Cli bench <benchCount> <gateLevels> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli greybox <packId> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli odds <packId> <outDir> [--plan <plan.json>]\n  PuzzleCore.Cli econ <settings.json> [outDir]\n";
+        private const string Usage = "usage:\n  PuzzleCore.Cli demo\n  PuzzleCore.Cli replay <level.pc-lot> <record.json>\n  PuzzleCore.Cli validate [--pack <pack.json>]... <record.json>...\n  PuzzleCore.Cli gen <packId> <count> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli sim <packId> <count> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli rungs <packPrefix> <packCount> <slotCount> [--plan <plan.json>]\n  PuzzleCore.Cli bench <benchCount> <gateLevels> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli greybox <packId> [outDir] [--plan <plan.json>]\n  PuzzleCore.Cli odds <packId> <outDir> [--plan <plan.json>]\n  PuzzleCore.Cli econ <settings.json> [outDir]\n  PuzzleCore.Cli bands <packId> <simDir> <formsDir> [outDir]\n";
 
         private static int Main(string[] arguments)
         {
@@ -27,6 +27,11 @@ namespace PuzzleCore.Cli
             if ((arguments.Length == 2 || arguments.Length == 3) && arguments[0] == "econ")
             {
                 return EconCommand.Run(arguments[1], arguments.Length == 3 ? arguments[2] : null, Console.Out);
+            }
+
+            if ((arguments.Length == 4 || arguments.Length == 5) && arguments[0] == "bands")
+            {
+                return BandsCommand.Run(arguments[1], arguments[2], arguments[3], arguments.Length == 5 ? arguments[4] : null, Console.Out);
             }
 
             if (arguments.Length >= 1 && PlanOption.TrySplit(arguments[1..], out string[] rest, out Option<string> planFile))

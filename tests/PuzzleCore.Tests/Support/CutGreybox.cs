@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using PuzzleCore.Gen;
 using PuzzleCore.Jam;
+using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
 
 namespace PuzzleCore.Tests.Support
@@ -10,7 +11,7 @@ namespace PuzzleCore.Tests.Support
     /// <summary>
     /// The committed greybox plan cut after its first couple, a plan the CLI builds in seconds, under the pack id the greybox
     /// command's tests use (its couple's slots fit it): its text, its build, and sim on both forms' 13 levels with fail causes
-    /// worked out. Built once per test run.
+    /// worked out, read back from sim's reports as the bands command reads them. Built once per test run.
     /// </summary>
     internal static class CutGreybox
     {
@@ -41,6 +42,16 @@ namespace PuzzleCore.Tests.Support
 
         /// <summary>The form graded as the greybox command writes it.</summary>
         public static GradedLotPack Graded(GreyboxForm form) => GradedValue.Value[IndexOf(form)];
+
+        /// <summary>The form's files as the bands command reads them: its pack and presentation file, and sim's reports read back.</summary>
+        public static GreyboxFormFiles Files(GreyboxForm form)
+        {
+            SimPack sim = Sim(form);
+            SimReport report = SimReportReader.Read(LotSimCsv.Write(sim), LotSimCsv.WriteFails(sim), "sim.csv", "sim-fails.csv") is SimReportResult.Read read
+                ? read.Report
+                : throw new InvalidOperationException("sim's own reports no longer read back.");
+            return new GreyboxFormFiles(LotPackWriter.ContainerOf(Graded(form)), Graded(form).Presentation, report);
+        }
 
         /// <summary>
         /// The committed greybox plan cut after its first couple: the warm-up's segments and couple 0's, and the boards they use
