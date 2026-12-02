@@ -92,6 +92,37 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
+        public void Every_level_gets_its_text_even_one_planner3_never_failed()
+        {
+            // The first level as if Planner3 had won every run: sim's records write no text for it, the level texts do.
+            SimPack sim = CutGreybox.Sim(GreyboxForm.A);
+            SimSlot.Simulated first = sim.Simulated.First();
+            SimProfileRuns planner3 = first.Profiles.Single(profile => profile.Profile.Id == PuzzleCore.Bot.BotProfileId.Planner3);
+            SimRun won = planner3.Runs.First(run => run.EndReason == PuzzleCore.Bot.BotEndReason.Won);
+            SimProfileRuns allWon = planner3 with { Runs = ReadOnlyArray.CopyOf(planner3.Runs.Select(run => won with { Run = run.Run })) };
+            SimSlot neverFailed = first with { Profiles = ReadOnlyArray.CopyOf(first.Profiles.Select(profile => ReferenceEquals(profile, planner3) ? allWon : profile)) };
+            SimPack modified = sim with { Slots = ReadOnlyArray.CopyOf(sim.Slots.Select(slot => ReferenceEquals(slot, first) ? neverFailed : slot)) };
+            string directory = Path.Combine(Path.GetTempPath(), "puzzle-sim-texts-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                LotSimFiles.Write(modified, directory);
+                bool recordWroteIt = File.Exists(Path.Combine(directory, LotPackFiles.LevelFileName(first.Id)));
+                LotSimFiles.WriteLevelTexts(modified, directory);
+
+                Assert.False(recordWroteIt);
+                Assert.Equal(PuzzleCore.Jam.LotText.Write(first.Built.Level), File.ReadAllText(Path.Combine(directory, LotPackFiles.LevelFileName(first.Id)), Encoding.UTF8));
+                Assert.Equal(CutGreybox.FormLength, Directory.GetFiles(directory, "*.pc-lot").Length);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
+        [Fact]
         public void Sim_with_a_greybox_plan_and_a_smaller_count_plays_only_each_forms_first_levels()
         {
             string folder = Path.Combine(Path.GetTempPath(), "puzzle-sim-greybox-" + Guid.NewGuid().ToString("N"));
