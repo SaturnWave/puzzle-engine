@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -20,17 +21,36 @@ namespace PuzzleCore.Cli
     /// reports and Planner3's sample records (<see cref="LotSimFiles"/>), creating the folder before the run so a bad path
     /// fails at once. Exit code 1 on an engine fault, 2 on bad arguments, a count past the plan's end, an output folder it
     /// cannot create or files it cannot write; rejected slots are listed and are not faults.
+    /// <para>
+    /// A greybox plan (packs/jam/greybox/greybox-jam.plan.json) plays the first count levels of both forms the greybox
+    /// build makes under the pack id, as the odds play them (<see cref="GreyboxSim"/>): each form's lines under its pack
+    /// id, and with outDir each form's reports and records under the form's pack id. A count past a form's length exits 2
+    /// before the build; a plan that does not fit the build under the pack id exits 1, as the odds command does.
+    /// </para>
     /// </summary>
     internal static class SimCommand
     {
+        private const string Usage = "usage: sim <packId> <count> [outDir] [--plan <plan.json>]\n";
+
         public static int Run(string packText, string countText, string? outDirectory, LotContentPlan plan, TextWriter output)
         {
             if (!PackId.Parse(packText).TryGet(out PackId pack) || !int.TryParse(countText, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
             {
-                output.Write("usage: sim <packId> <count> [outDir] [--plan <plan.json>]\n");
+                output.Write(Usage);
                 return 2;
             }
 
+            return GreyboxPlan.Of(plan) switch
+            {
+                GreyboxPlanResult.Read greybox => RunGreybox(pack, count, outDirectory, greybox.Plan, output),
+                GreyboxPlanResult.NotGreybox => RunPlanned(pack, count, outDirectory, plan, output),
+                _ => throw new InvalidOperationException("GreyboxPlanResult is a closed set."),
+            };
+        }
+
+        /// <summary>Slots 0..count-1 of the pack as the plan builds them.</summary>
+        private static int RunPlanned(PackId pack, int count, string? outDirectory, LotContentPlan plan, TextWriter output)
+        {
             if (!LotGrading.HasRoomForIds(pack, count))
             {
                 output.Write("the pack id is too long: level ids {packId}-{slot:0000} have at most 64 characters\n");
@@ -71,6 +91,76 @@ namespace PuzzleCore.Cli
 
             output.Write(string.Concat(
                 "simulated ", Number(sim.Simulated.Count()), "/", Number(count), ", ",
+                clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture), " ms\n"));
+            return 0;
+        }
+
+        /// <summary>The first count levels of both forms of the greybox build, each form under its own pack id.</summary>
+        private static int RunGreybox(PackId pack, int count, string? outDirectory, GreyboxPlan plan, TextWriter output)
+        {
+            if (!LotGreybox.HasRoomForIds(pack, plan))
+            {
+                output.Write("the pack id is too long: the forms' level ids {packId}-a-{slot:0000} have at most 64 characters\n");
+                return 2;
+            }
+
+            if (count > plan.FormLength)
+            {
+                output.Write(string.Concat(
+                    "the greybox plan's forms hold ", Number(plan.FormLength), " levels each: sim plays at most that many of each\n"));
+                return 2;
+            }
+
+            if (outDirectory is not null && !CanCreate(outDirectory, output))
+            {
+                return 2;
+            }
+
+            Stopwatch clock = Stopwatch.StartNew();
+            var forms = new List<SimPack>();
+            try
+            {
+                switch (LotGreybox.Build(pack, plan, WorkerCount.EveryProcessor))
+                {
+                    case GreyboxResult.Built built:
+                        foreach (GreyboxForm form in GreyboxBuild.Forms)
+                        {
+                            forms.Add(LotSim.Play(GreyboxSim.FormBuild(built.Build, form, count), new SimSettings(WorkerCount.EveryProcessor, WithFailCauses: true)));
+                        }
+
+                        break;
+                    case GreyboxResult.Misfit:
+                        output.Write("the greybox plan does not fit the build under this pack id: run greybox for the slots to change\n");
+                        return 1;
+                    default:
+                        throw new InvalidOperationException("GreyboxResult is a closed set.");
+                }
+            }
+            catch (InvalidOperationException fault)
+            {
+                output.Write("engine fault: " + fault.Message + "\n");
+                return 1;
+            }
+
+            foreach (SimPack form in forms)
+            {
+                output.Write("form " + form.Pack.Value + "\n");
+                foreach (SimSlot slot in form.Slots)
+                {
+                    output.Write(Line(slot));
+                }
+            }
+
+            foreach (SimPack form in forms)
+            {
+                if (outDirectory is not null && !Wrote(form, outDirectory, output))
+                {
+                    return 2;
+                }
+            }
+
+            output.Write(string.Concat(
+                "simulated ", Number(count), " levels of each form, ", string.Join(" and ", forms.Select(form => form.Pack.Value)), ", ",
                 clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture), " ms\n"));
             return 0;
         }

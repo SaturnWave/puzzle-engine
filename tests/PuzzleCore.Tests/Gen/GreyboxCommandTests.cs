@@ -38,7 +38,7 @@ namespace PuzzleCore.Tests.Gen
         {
             string output = Path.Combine(_folder, "out");
 
-            CliResult result = CliProcess.Run("greybox", "greybox-cli", output, "--plan", PlanFile(FirstCoupleOnly()));
+            CliResult result = CliProcess.Run("greybox", "greybox-cli", output, "--plan", PlanFile(CutGreybox.FirstCoupleOnly()));
             string[] lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
             Assert.Equal(0, result.ExitCode);
@@ -79,7 +79,7 @@ namespace PuzzleCore.Tests.Gen
         [Fact]
         public void Greybox_without_an_output_folder_says_it_wrote_nothing()
         {
-            CliResult result = CliProcess.Run("greybox", "greybox-cli", "--plan", PlanFile(FirstCoupleOnly()));
+            CliResult result = CliProcess.Run("greybox", "greybox-cli", "--plan", PlanFile(CutGreybox.FirstCoupleOnly()));
 
             Assert.Equal(0, result.ExitCode);
             Assert.Matches("\nforms greybox-cli-a and greybox-cli-b: 13 levels each, not written \\(no output folder\\), [0-9]+ ms\n$", result.Output);
@@ -91,7 +91,7 @@ namespace PuzzleCore.Tests.Gen
             // Gates that refuse any level Greedy ever wins or Planner3 ever loses leave out warm-up slot 10 and couple 0's
             // candidates. In the cut plan, couple 0's segment is the last line before the segments close, and slot 10's
             // (one slot) the line before it.
-            string[] lines = FirstCoupleOnly().Split('\n');
+            string[] lines = CutGreybox.FirstCoupleOnly().Split('\n');
             int couple = Array.LastIndexOf(lines, "  ]") - 1;
             int lastWarmUp = couple - 1;
             Assert.Contains("{\"slots\": 1, ", lines[lastWarmUp], StringComparison.Ordinal);
@@ -116,7 +116,7 @@ namespace PuzzleCore.Tests.Gen
             string blocked = Path.Combine(_folder, "blocked");
             File.WriteAllText(blocked, "a file, not a folder");
 
-            CliResult result = CliProcess.Run("greybox", "greybox-cli", blocked, "--plan", PlanFile(FirstCoupleOnly()));
+            CliResult result = CliProcess.Run("greybox", "greybox-cli", blocked, "--plan", PlanFile(CutGreybox.FirstCoupleOnly()));
 
             Assert.Equal(1, result.ExitCode);
             Assert.StartsWith("cannot write the forms to " + blocked + ": ", result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1], StringComparison.Ordinal);
@@ -158,45 +158,6 @@ namespace PuzzleCore.Tests.Gen
             string path = Path.Combine(_folder, "plan-" + Guid.NewGuid().ToString("N") + ".json");
             File.WriteAllText(path, text);
             return path;
-        }
-
-        /// <summary>
-        /// The committed greybox plan cut after its first couple, a plan the CLI builds in seconds: the warm-up's segments and
-        /// couple 0's, and the boards they use (the plan reader refuses a board no segment uses). The file has one board and
-        /// one segment per line.
-        /// </summary>
-        private static string FirstCoupleOnly()
-        {
-            string[] lines = CommittedGreybox.Text("greybox-jam.plan.json").Split('\n');
-            int boards = Array.IndexOf(lines, "  \"boards\": [");
-            int boardsEnd = Array.IndexOf(lines, "  ],", boards);
-            int segments = Array.IndexOf(lines, "  \"segments\": [");
-            int kept = CommittedGreybox.Plan.Content.Segments.Count - CommittedGreybox.Plan.Couples.Count + 1;
-            string[] keptSegments = WithoutLastComma(lines.Skip(segments + 1).Take(kept));
-            string[] keptBoards = WithoutLastComma(lines.Skip(boards + 1).Take(boardsEnd - boards - 1)
-                .Where(board => keptSegments.Any(segment => segment.Contains("\"board\": \"" + NameOf(board) + "\"", StringComparison.Ordinal))));
-            return string.Join("\n", lines.Take(boards + 1)
-                .Concat(keptBoards)
-                .Concat(lines.Skip(boardsEnd).Take(segments - boardsEnd + 1))
-                .Concat(keptSegments)
-                .Append("  ]")
-                .Append("}")
-                .Append(string.Empty));
-        }
-
-        /// <summary>A board line's name: {"name": "seven-normal", ...}.</summary>
-        private static string NameOf(string boardLine)
-        {
-            const string Start = "{\"name\": \"";
-            int start = boardLine.IndexOf(Start, StringComparison.Ordinal) + Start.Length;
-            return boardLine.Substring(start, boardLine.IndexOf('"', start) - start);
-        }
-
-        private static string[] WithoutLastComma(IEnumerable<string> lines)
-        {
-            string[] kept = lines.ToArray();
-            kept[^1] = kept[^1].TrimEnd(',');
-            return kept;
         }
     }
 }
