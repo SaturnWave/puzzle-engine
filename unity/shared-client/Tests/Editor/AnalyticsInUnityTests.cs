@@ -46,17 +46,18 @@ namespace SharedClient.Tests
         }
 
         [Test]
-        public void A_confirmed_write_of_an_ended_session_empties_the_outbox()
+        public void A_confirmed_write_of_an_ended_session_lets_its_batch_go()
         {
-            Outbox ended = Outbox.Empty
+            Outbox outbox = Outbox.Empty
                 .Opened(new GameSessionNumber(1), Header(), At(0))
                 .WithEvent(AnalyticsEvents.Stall(At(30)))
-                .Closed();
-            Option<PendingWrite> next = ended.NextWrite(At(31), new DailyWriteCap(20));
+                .Opened(new GameSessionNumber(2), Header(), At(4_000));
+            Option<StartedWrite> next = outbox.StartWrite(At(4_001), new DailyWriteCap(20));
 
-            Assert.That(next.TryGet(out PendingWrite? write), Is.True);
-            Assert.That(write!.Key, Is.EqualTo("K7Q2MU-1-1796000000"));
-            Assert.That(ended.Reported(write, SinkResult.Done, At(32)).Batches, Is.Empty);
+            Assert.That(next.TryGet(out StartedWrite? started), Is.True);
+            Assert.That(started!.Write.Key, Is.EqualTo("K7Q2MU-1-1796000000"));
+            Assert.That(started.Outbox.StartWrite(At(4_002), new DailyWriteCap(20)).HasValue, Is.False);
+            Assert.That(started.Outbox.Reported(started.Write, SinkResult.Done).Batches.Count, Is.EqualTo(1));
         }
 
         private static UtcInstant At(long seconds) => new UtcInstant(Start + seconds);

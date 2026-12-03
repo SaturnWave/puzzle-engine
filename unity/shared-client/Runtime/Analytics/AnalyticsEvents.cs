@@ -16,8 +16,10 @@ namespace SharedClient.Analytics
     /// Builds the analytics events of both games (shared-design.md §5), each with the fields the schema gives it, in the
     /// schema's words (<see cref="EventWords"/>). The game reads the clock and passes the moment; the package never does.
     /// A field that does not apply is left out, never written as null, and a value that has no place in its event is
-    /// refused with an ArgumentException: a price on an ad's option or none on a gold option, stars on an attempt that was
-    /// not won, a rewind's length on a spare, a survey answer at a rate of zero.
+    /// refused with an ArgumentException: a price on an ad's option or none on a gold option, a win without a star or stars
+    /// on an attempt that was not won, a rewind's length on a spare, a survey answer at a rate of zero, a count that should
+    /// include the screen or the ad it comes with and does not, a rewarded ad in the player's first game, a plain level
+    /// graded Think.
     /// </summary>
     public static class AnalyticsEvents
     {
@@ -31,7 +33,8 @@ namespace SharedClient.Analytics
         /// <summary>
         /// An attempt at a level of <paramref name="game"/> started. level_id is the level's own id; seed is its pack's seed
         /// (<see cref="Seed.ForPack"/>), as a decimal string, since JSON numbers cannot hold every seed; plan_grade and
-        /// deduction_grade are the level's grades as its presentation file gives them, deduction_grade on a Think level only.
+        /// deduction_grade are the level's grades as its presentation file gives them, deduction_grade on a Think level only,
+        /// which is never a plain one.
         /// </summary>
         public static AnalyticsEvent LevelStart(UtcInstant at, GameKind game, PlayMode mode, LevelRef level, AttemptIndex attempt, LevelSet set, LevelGrade grade)
         {
@@ -43,6 +46,11 @@ namespace SharedClient.Analytics
             if (attempt.Value < 1)
             {
                 throw new ArgumentException("Attempts are numbered from 1.", nameof(attempt));
+            }
+
+            if (set == LevelSet.Plain && grade.Kind == LevelKind.Think)
+            {
+                throw new ArgumentException("A plain level has nothing to deduce, so it is never graded Think.", nameof(grade));
             }
 
             var fields = new List<JsonMember>
@@ -65,15 +73,16 @@ namespace SharedClient.Analytics
         }
 
         /// <summary>
-        /// An attempt ended: how (ended_by, which gives its result), its moves, its time in milliseconds, its par stars (0
-        /// unless it was won), whether its spare was used, and the gold it earned.
+        /// An attempt ended: how (ended_by, which gives its result), its moves, its time in milliseconds, its par stars (1 to
+        /// 3 on a win, which always earns one, and 0 otherwise), whether its spare was used, and the gold it earned.
         /// </summary>
         public static AnalyticsEvent LevelEnd(UtcInstant at, EndedBy endedBy, MoveCount moves, ElapsedMs time, ParStars stars, SpareUse spare, Gold goldEarned)
         {
             string result = EventWords.ResultOf(endedBy);
-            if (endedBy != EndedBy.Won && stars.Value > 0)
+            bool isWon = endedBy == EndedBy.Won;
+            if (isWon != (stars.Value > 0))
             {
-                throw new ArgumentException("Only a won attempt earns par stars.", nameof(stars));
+                throw new ArgumentException("A win earns 1 to 3 par stars, and only a win earns any.", nameof(stars));
             }
 
             return Build(
@@ -181,11 +190,28 @@ namespace SharedClient.Analytics
             Build(EventName.GoldChange, at, Text("source", EventWords.Of(source)), Whole("amount", Signed(source, amount)), Whole("balance", balance.Value));
 
         /// <summary>
-        /// A rewarded ad paid out: its grant, and the ad caps with this ad counted: the first game's state and the ads of
-        /// the attempt, the game session and the UTC day.
+        /// A rewarded ad paid out: its grant, and the ad caps with this ad counted: the first game's state, which is over
+        /// (K24 offers no rewarded ad before), and the ads of the attempt, the game session and the UTC day, each at least
+        /// this one.
         /// </summary>
-        public static AnalyticsEvent AdRewarded(UtcInstant at, AdGrant grant, RewardedAdCapState caps) =>
-            Build(
+        public static AnalyticsEvent AdRewarded(UtcInstant at, AdGrant grant, RewardedAdCapState caps)
+        {
+            if (caps.FirstGame != FirstGame.Completed && caps.FirstGame != FirstGame.InProgress)
+            {
+                throw new ArgumentOutOfRangeException(nameof(caps), caps.FirstGame, "Unknown first-game state.");
+            }
+
+            if (caps.FirstGame == FirstGame.InProgress)
+            {
+                throw new ArgumentException("No rewarded ad is offered in the player's first game (K24).", nameof(caps));
+            }
+
+            if (caps.ThisAttempt.Value < 1 || caps.ThisSession.Value < 1 || caps.ThisUtcDay.Value < 1)
+            {
+                throw new ArgumentException("The ad caps come with this ad counted.", nameof(caps));
+            }
+
+            return Build(
                 EventName.AdRewarded,
                 at,
                 Text("grant", EventWords.Of(grant)),
@@ -193,9 +219,15 @@ namespace SharedClient.Analytics
                 Whole("ads_this_attempt", caps.ThisAttempt.Value),
                 Whole("ads_this_session", caps.ThisSession.Value),
                 Whole("ads_this_utc_day", caps.ThisUtcDay.Value));
+        }
 
         private static List<JsonMember> OfferFields(GameKind game, PaidOption option, Option<GoldPrice> price, Gold balance, OfferCount screensThisSession)
         {
+            if (screensThisSession.Value < 1)
+            {
+                throw new ArgumentException("The fail screens of the session count the one the option is on.", nameof(screensThisSession));
+            }
+
             var fields = new List<JsonMember> { Text("offer_type", EventWords.Of(option, game)) };
             bool isForGold = IsForGold(option);
             if (price.TryGet(out GoldPrice? shown))

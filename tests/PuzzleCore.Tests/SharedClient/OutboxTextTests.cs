@@ -20,7 +20,7 @@ namespace PuzzleCore.Tests.SharedClient
             Outbox outbox = Outbox.Empty.Opened(Session(2), Header(), At(0)).WithEvent(AnalyticsEvents.Stall(At(25)));
 
             Assert.Equal(
-                """{"batches":[{"changes_written":0,"envelope":{"build":"0.12.0-da93f55","consent_given_at_s":1795990000,"dropped":0,"events":[{"client_time_s":1796000025,"event":"stall"}],"format":"puzzle-play-data","format_version":1,"game":"jam","notice":"greybox-1","opened_at_s":1796000000,"records":[],"session":2,"session_ended":false,"tester":"K7Q2MU"}}],"format":"shared-client-outbox","format_version":1,"writes":{"count":0,"day":0}}""",
+                """{"batches":[{"changes_written":0,"envelope":{"build":"0.12.0-da93f55","changes":1,"consent_given_at_s":1795990000,"dropped_events":0,"dropped_records":0,"events":[{"client_time_s":1796000025,"event":"stall"}],"format":"puzzle-play-data","format_version":1,"game":"jam","notice":"greybox-1","opened_at_s":1796000000,"records":[],"session":2,"session_ended":false,"tester":"K7Q2MU"}}],"format":"shared-client-outbox","format_version":1,"writes":{"count":0,"day":0}}""",
                 OutboxText.Write(outbox));
         }
 
@@ -40,8 +40,8 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Equal(outbox.Batches.Select(batch => batch.Changes), read.Batches.Select(batch => batch.Changes));
             Assert.Equal(outbox.Batches.Select(batch => batch.State), read.Batches.Select(batch => batch.State));
             Assert.Equal(outbox.Batches.Select(batch => batch.Header), read.Batches.Select(batch => batch.Header));
-            Assert.Equal(outbox.Batches.Select(batch => batch.Dropped), read.Batches.Select(batch => batch.Dropped));
-            Assert.Equal(Next(outbox, At(9_000)).Body, Next(read, At(9_000)).Body);
+            Assert.Equal(outbox.Batches.Select(batch => (batch.DroppedEvents, batch.DroppedRecords)), read.Batches.Select(batch => (batch.DroppedEvents, batch.DroppedRecords)));
+            Assert.Equal(Begin(outbox, At(9_000)).Write.Body, Begin(read, At(9_000)).Write.Body);
         }
 
         [Fact]
@@ -64,7 +64,7 @@ namespace PuzzleCore.Tests.SharedClient
             Outbox read = Loaded(text);
 
             Assert.Equal(text, OutboxText.Write(read));
-            Assert.Contains("\"idle_ms\":21000", Next(read, At(2)).Body, StringComparison.Ordinal);
+            Assert.Contains("\"idle_ms\":21000", Begin(read, At(2)).Write.Body, StringComparison.Ordinal);
         }
 
         [Theory]
@@ -80,7 +80,12 @@ namespace PuzzleCore.Tests.SharedClient
         [InlineData("\"tester\":\"K7Q2MU\"}},{|\"tester\":\"K7 Q2\"}},{", "$.batches[0].envelope.tester", "expected 1 to 64")]
         [InlineData("\"game\":\"jam\"|\"game\":\"Jam\"", "$.batches[0].envelope.game", "unknown game")]
         [InlineData("\"session_ended\":true|\"session_ended\":1", "$.batches[0].envelope.session_ended", "expected a boolean")]
-        [InlineData("\"dropped\":0,\"events\":[{\"client_time_s\":1796000000,\"event\":\"session_start\"}|\"dropped\":-1,\"events\":[{\"client_time_s\":1796000000,\"event\":\"session_start\"}", "$.batches[0].envelope.dropped", "outside")]
+        [InlineData("\"dropped_records\":0,\"events\":[{\"client_time_s\":1796000000,\"event\":\"session_start\"}|\"dropped_records\":-1,\"events\":[{\"client_time_s\":1796000000,\"event\":\"session_start\"}", "$.batches[0].envelope.dropped_records", "outside")]
+        [InlineData("\"format\":\"puzzle-play-data\"|\"format\":\"x\"", "$.batches[0].envelope.format", "expected \"puzzle-play-data\"")]
+        [InlineData("\"format\":\"puzzle-play-data\",\"format_version\":1|\"format\":\"puzzle-play-data\",\"format_version\":2", "$.batches[0].envelope.format_version", "expected 1")]
+        [InlineData("{\"client_time_s\":1796000000,\"event\":\"session_start\"}|{\"client_time_s\":-1,\"event\":\"session_start\"}", "$.batches[0].envelope.events[0]", "names itself")]
+        [InlineData("\"changes\":5,|\"changes\":6,", "$.batches[0].envelope.changes", "make 5")]
+        [InlineData("\"changes\":5,|\"changes\":2147483652,", "$.batches[0].envelope.changes", "outside")]
         [InlineData("{\"client_time_s\":1796000000,\"event\":\"session_start\"}|{\"client_time_s\":1796000000,\"name\":\"session_start\"}", "$.batches[0].envelope.events[0]", "names itself")]
         [InlineData("\"records\":[\"{\\\"r\\\":1}\"]|\"records\":[7]", "$.batches[0].envelope.records[0]", "expected a string")]
         [InlineData("\"notice\":\"greybox-1\",\"opened_at_s\":1796000000|\"notice\":\"greybox-1\",\"opened_at_s\":1796000000,\"extra\":true", "$.batches[0].envelope.extra", "unknown field")]
@@ -98,28 +103,69 @@ namespace PuzzleCore.Tests.SharedClient
         {
             string text = OutboxText.Write(Sample());
             string swapped = text.Replace("\"session\":1,", "\"session\":9,", StringComparison.Ordinal);
-            string openFirst = text.Replace("\"session_ended\":true", "\"session_ended\":false", StringComparison.Ordinal);
+            string openFirst = text.Replace("\"session_ended\":true", "\"session_ended\":false", StringComparison.Ordinal).Replace("\"changes\":5,", "\"changes\":4,", StringComparison.Ordinal);
 
             Assert.Contains(Problems(swapped), problem => problem.Path == "$.batches" && problem.Message.Contains("rise", StringComparison.Ordinal));
             Assert.Contains(Problems(openFirst), problem => problem.Path == "$.batches" && problem.Message.Contains("only the newest", StringComparison.Ordinal));
+            Assert.Contains(Problems(text.Replace("\"session\":3,", "\"session\":1,", StringComparison.Ordinal)), problem => problem.Path == "$.batches");
+        }
+
+        [Fact]
+        public void A_batch_that_claims_more_changes_than_a_count_can_grow_from_is_refused_not_thrown()
+        {
+            string text = OutboxText.Write(Sample());
+            string huge = text
+                .Replace("\"changes\":5,", "\"changes\":1073741829,", StringComparison.Ordinal)
+                .Replace("\"dropped_events\":0,\"dropped_records\":0,\"events\":[{\"client_time_s\":1796000000,", "\"dropped_events\":1073741824,\"dropped_records\":0,\"events\":[{\"client_time_s\":1796000000,", StringComparison.Ordinal);
+
+            Assert.NotEqual(text, huge);
+            Assert.Contains(Problems(huge), problem => problem.Path == "$.batches[0].envelope.changes" && problem.Message.Contains("at most 1073741823", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void A_batch_written_to_its_last_change_reads_back()
+        {
+            Outbox written = Confirmed(Outbox.Empty.Opened(Session(1), Header(), At(0)).WithEvent(AnalyticsEvents.SessionStart(At(0))), At(1));
+
+            Outbox read = Loaded(OutboxText.Write(written));
+
+            Assert.Equal(1, read.Batches[0].ChangesWritten);
+            Assert.False(read.Batches[0].IsWritePending);
+        }
+
+        [Fact]
+        public void A_full_outbox_reads_back_within_the_readers_limit()
+        {
+            Outbox full = Outbox.Empty.Opened(Session(1), Header(), At(0)).WithRecord(new string('"', (Outbox.MaxContentBytes / 2) - 2));
+            string text = OutboxText.Write(full);
+
+            Outbox read = Loaded(text);
+
+            Assert.Equal(Outbox.MaxContentBytes - 2, full.ContentBytes);
+            Assert.True(text.Length < JsonReader.MaxInputBytes);
+            Assert.Equal(full.ContentBytes, read.ContentBytes);
         }
 
         /// <summary>
-        /// Two batches: session 1, ended, its first two changes written; session 3, open; and three writes on one day. Its
-        /// text holds "session_ended":true once, for session 1.
+        /// Two batches: session 1, ended, five changes made (three events, a record and the close) and its first two
+        /// written; session 3, open, with one event; and three writes on one day. Its text holds "session_ended":true once,
+        /// for session 1, and "changes":5 once.
         /// </summary>
         private static Outbox Sample()
         {
-            Outbox outbox = Outbox.Empty
-                .Opened(Session(1), Header(), At(0))
-                .WithEvent(AnalyticsEvents.SessionStart(At(0)))
-                .WithRecord("""{"r":1}""");
-            outbox = outbox.Reported(Next(outbox, At(1)), SinkResult.Done, At(1));
-            outbox = outbox.Reported(Next(outbox.WithEvent(AnalyticsEvents.Stall(At(2))), At(2)), SinkResult.Unreachable, At(2));
-            outbox = outbox.WithEvent(AnalyticsEvents.Stall(At(3)))
+            Outbox outbox = Confirmed(
+                Outbox.Empty
+                    .Opened(Session(1), Header(), At(0))
+                    .WithEvent(AnalyticsEvents.SessionStart(At(0)))
+                    .WithRecord("""{"r":1}"""),
+                At(1));
+            StartedWrite unreachable = Begin(outbox.WithEvent(AnalyticsEvents.Stall(At(2))), At(2));
+            outbox = unreachable.Outbox.Reported(unreachable.Write, SinkResult.Unreachable)
+                .WithEvent(AnalyticsEvents.Stall(At(3)))
                 .Opened(Session(3), Header(), At(4_000))
                 .WithEvent(AnalyticsEvents.SessionStart(At(4_000)));
-            return outbox.Reported(Next(outbox, At(4_001)), SinkResult.Refused, At(4_001));
+            StartedWrite refused = Begin(outbox, At(4_001));
+            return refused.Outbox.Reported(refused.Write, SinkResult.Refused);
         }
 
         /// <summary>

@@ -16,29 +16,37 @@ namespace SharedClient.Analytics
     /// write: the batch waits for the next. Immutable: each step gives the outbox after it, which the game keeps in a file
     /// (<see cref="OutboxText"/>) and gives back when the app starts again.
     /// <list type="bullet">
+    /// <item>One write at a time: <see cref="StartWrite"/> gives none while a write it started has not been reported, since
+    /// two writes of one batch could land in either order and the older replace the newer. A write still out when the app
+    /// stopped never reports; the outbox the file gives back has none out.</item>
+    /// <item>Capped: at most a given number of writes start on one UTC day, each counted when it starts.</item>
     /// <item>Bounded: the batches hold at most <see cref="MaxContentBytes"/> of events and records in all. An item that
     /// would go beyond is not kept, and its batch counts it as dropped, which its envelope reports.</item>
-    /// <item>Capped: at most a given number of writes start on one UTC day; every write counts, whatever its result.</item>
     /// </list>
-    /// The outbox starts nothing itself: nothing exists before the tester agrees to send their play data, and the game
-    /// creates the outbox only then.
+    /// A game session's batch ends when the next session's opens; the newest batch stays open. The outbox starts nothing
+    /// itself: nothing exists before the tester agrees to send their play data, and the game creates the outbox only then.
     /// </summary>
     public sealed class Outbox
     {
         /// <summary>
         /// The most bytes of events and records (UTF-8, as they stand in an envelope) all batches hold together: 2 MiB, well
-        /// inside the strict JSON reader's 4 MiB and Cloud Save's 5 MiB a player.
+        /// inside the strict JSON reader's 4 MiB. A destination's own limits are its own: Cloud Save keeps 5 MiB a player
+        /// across every batch it has stored, which a whole greybox run stays far below.
         /// </summary>
         public const int MaxContentBytes = 2 * 1024 * 1024;
 
-        private Outbox(IReadOnlyList<OutboxBatch> batches, DayWriteCount writes)
+        /// <summary>The write started and not yet reported; None when no write is out.</summary>
+        private readonly Option<PendingWrite> _writing;
+
+        private Outbox(IReadOnlyList<OutboxBatch> batches, DayWriteCount writes, Option<PendingWrite> writing)
         {
             Batches = batches;
             Writes = writes;
+            _writing = writing;
         }
 
         /// <summary>An outbox with no batch and no write.</summary>
-        public static Outbox Empty { get; } = new Outbox(Array.Empty<OutboxBatch>(), DayWriteCount.None);
+        public static Outbox Empty { get; } = new Outbox(Array.Empty<OutboxBatch>(), DayWriteCount.None, Option.None<PendingWrite>());
 
         /// <summary>The batches, oldest game session first. Only the newest can be open.</summary>
         public IReadOnlyList<OutboxBatch> Batches { get; }
@@ -46,15 +54,18 @@ namespace SharedClient.Analytics
         /// <summary>The writes started on the UTC day of the latest one.</summary>
         public DayWriteCount Writes { get; }
 
+        /// <summary>Whether a write has started and not yet been reported. Withdrawal waits for it before deleting at the destination.</summary>
+        public bool IsWriting => _writing.HasValue;
+
         /// <summary>The bytes of events and records the batches hold together.</summary>
         public int ContentBytes => Batches.Aggregate(0, (sum, batch) => checked(sum + batch.ContentBytes));
 
         /// <summary>
         /// The game session <paramref name="session"/> is under way, its events and records sent under
-        /// <paramref name="header"/>. A new session closes the batch of the session before it, if still open, and opens its
-        /// own, opened at <paramref name="at"/>. Its own batch already open, nothing changes: a relaunch inside a session
-        /// goes on with the session's batch and the header it opened with. A session never goes back, and an ended one
-        /// never opens again.
+        /// <paramref name="header"/>. A new session ends the batch of the session before it and opens its own, opened at
+        /// <paramref name="at"/>. Its own batch already open, nothing changes: a relaunch inside a session goes on with the
+        /// session's batch and the header it opened with, a build updated inside the session included. A session never
+        /// goes back, and an ended one never opens again.
         /// </summary>
         public Outbox Opened(GameSessionNumber session, EnvelopeHeader header, UtcInstant at)
         {
@@ -65,7 +76,7 @@ namespace SharedClient.Analytics
 
             if (!(Newest() is OutboxBatch newest))
             {
-                return With(Batches.Append(OutboxBatch.Open(session, at, header)), Writes);
+                return With(Batches.Append(OutboxBatch.Open(session, at, header)));
             }
 
             if (newest.Session.Value > session.Value)
@@ -80,7 +91,7 @@ namespace SharedClient.Analytics
                     : throw new ArgumentException("An ended game session's batch never opens again.", nameof(session));
             }
 
-            return With(Batches.Take(Batches.Count - 1).Append(newest.Closed()).Append(OutboxBatch.Open(session, at, header)), Writes);
+            return With(Batches.Take(Batches.Count - 1).Append(newest.Closed()).Append(OutboxBatch.Open(session, at, header)));
         }
 
         /// <summary>An event of the open game session, kept unless the outbox is full. Without an open batch it throws: open one first.</summary>
@@ -88,7 +99,7 @@ namespace SharedClient.Analytics
         {
             OutboxBatch open = OpenBatch();
             int bytes = Utf8Bytes(JsonWriter.Canonical(analyticsEvent.Json));
-            return WithNewest(HasRoomFor(bytes) ? open.WithEvent(analyticsEvent.Json, bytes) : open.WithDropped());
+            return WithNewest(HasRoomFor(bytes) ? open.WithEvent(analyticsEvent.Json, bytes) : open.WithDroppedEvent());
         }
 
         /// <summary>
@@ -99,42 +110,40 @@ namespace SharedClient.Analytics
         {
             OutboxBatch open = OpenBatch();
             int bytes = Utf8Bytes(JsonWriter.Canonical(new JsonString(recordJson)));
-            return WithNewest(HasRoomFor(bytes) ? open.WithRecord(recordJson, bytes) : open.WithDropped());
+            return WithNewest(HasRoomFor(bytes) ? open.WithRecord(recordJson, bytes) : open.WithDroppedRecord());
         }
 
-        /// <summary>The open game session ended: its batch takes nothing more, and leaves once a write of all of it is confirmed.</summary>
-        public Outbox Closed() =>
-            Newest() is OutboxBatch newest && newest.State == BatchState.Open ? WithNewest(newest.Closed()) : this;
-
         /// <summary>
-        /// The write to start at <paramref name="now"/>: the oldest batch with a change no confirmed write holds, whole, as
-        /// it stands. None when every batch is written, or when <paramref name="cap"/> writes have started on now's UTC
-        /// day. The game reports each write it starts, whatever its result, to <see cref="Reported"/>.
+        /// Starts the next write at <paramref name="now"/>: the oldest batch with a change no confirmed write holds, whole,
+        /// as it stands, and the outbox with that write out and counted toward now's UTC day. None while a write is out,
+        /// when every batch is written, or when <paramref name="cap"/> writes have started on now's UTC day. The game keeps
+        /// the outbox it gives, hands the write to its sink, and reports the result to <see cref="Reported"/>.
         /// </summary>
-        public Option<PendingWrite> NextWrite(UtcInstant now, DailyWriteCap cap)
+        public Option<StartedWrite> StartWrite(UtcInstant now, DailyWriteCap cap)
         {
             if (cap.Value < 1)
             {
                 throw new ArgumentException("A daily cap allows at least one write; a default value allows none.", nameof(cap));
             }
 
-            if (Writes.On(now.Day) >= cap.Value)
+            OutboxBatch? pending = Batches.FirstOrDefault(batch => batch.IsWritePending);
+            if (IsWriting || pending is null || Writes.On(now.Day) >= cap.Value)
             {
-                return Option.None<PendingWrite>();
+                return Option.None<StartedWrite>();
             }
 
-            OutboxBatch? pending = Batches.FirstOrDefault(batch => batch.IsWritePending);
-            return pending is null
-                ? Option.None<PendingWrite>()
-                : Option.Some(new PendingWrite(pending.Session, pending.OpenedAt, pending.Changes, pending.Key, JsonWriter.Canonical(Envelope.Json(pending))));
+            var write = new PendingWrite(pending.Session, pending.OpenedAt, pending.Changes, pending.Key, JsonWriter.Canonical(Envelope.Json(pending)));
+            var started = new Outbox(Batches, new DayWriteCount(now.Day, checked(Writes.On(now.Day) + 1)), Option.Some(write));
+            return Option.Some(new StartedWrite(started, write));
         }
 
         /// <summary>
-        /// What became of <paramref name="write"/>, reported at <paramref name="at"/>. Every write counts toward the cap of
-        /// at's UTC day. A confirmed write marks its batch written up to the changes it held, and a batch whose session has
-        /// ended leaves once all of it is written. A refused or unreachable write changes no batch: it waits for the next.
+        /// What became of the write out, <paramref name="write"/>: it is no longer out. A confirmed write marks its batch
+        /// written up to the changes it held, and a batch whose session has ended leaves once all of it is written. A
+        /// refused or unreachable write changes no batch: it waits for the next. A report of a write that is not the one out
+        /// (one from an outbox since discarded) changes nothing.
         /// </summary>
-        public Outbox Reported(PendingWrite write, SinkResult result, UtcInstant at)
+        public Outbox Reported(PendingWrite write, SinkResult result)
         {
             bool confirmed = result switch
             {
@@ -143,16 +152,15 @@ namespace SharedClient.Analytics
                 SinkResult.Unreachable => false,
                 _ => throw new ArgumentOutOfRangeException(nameof(result), result, "Unknown sink result."),
             };
-            var writes = new DayWriteCount(at.Day, checked(Writes.On(at.Day) + 1));
-            if (!confirmed)
+            if (!_writing.TryGet(out PendingWrite? writing) || !ReferenceEquals(writing, write))
             {
-                return With(Batches, writes);
+                return this;
             }
 
             var batches = new List<OutboxBatch>(Batches.Count);
             foreach (OutboxBatch batch in Batches)
             {
-                bool isWritten = batch.Session == write.Session && batch.OpenedAt == write.OpenedAt;
+                bool isWritten = confirmed && batch.Session == write.Session && batch.OpenedAt == write.OpenedAt;
                 OutboxBatch updated = isWritten ? batch.WrittenUpTo(write.Changes) : batch;
                 if (!updated.HasLeft)
                 {
@@ -160,12 +168,12 @@ namespace SharedClient.Analytics
                 }
             }
 
-            return With(batches, writes);
+            return new Outbox(batches, Writes, Option.None<PendingWrite>());
         }
 
         /// <summary>
-        /// The outbox as a file kept it: refused unless the sessions rise, only the newest batch is open, no batch claims
-        /// more changes written than it has, and the writes' count is not negative.
+        /// The outbox as a file kept it, with no write out: refused unless the sessions rise and only the newest batch is
+        /// open.
         /// </summary>
         internal static Outbox Restore(IReadOnlyList<OutboxBatch> batches, DayWriteCount writes)
         {
@@ -182,7 +190,7 @@ namespace SharedClient.Analytics
                 throw new ArgumentException("Only the newest batch of an outbox can be open.", nameof(batches));
             }
 
-            return new Outbox(batches.ToList(), writes);
+            return new Outbox(batches.ToList(), writes, Option.None<PendingWrite>());
         }
 
         internal static int Utf8Bytes(string text) => Encoding.UTF8.GetByteCount(text);
@@ -196,9 +204,23 @@ namespace SharedClient.Analytics
 
         private bool HasRoomFor(int bytes) => checked(ContentBytes + bytes) <= MaxContentBytes;
 
-        private Outbox WithNewest(OutboxBatch newest) => With(Batches.Take(Batches.Count - 1).Append(newest), Writes);
+        private Outbox WithNewest(OutboxBatch newest) => With(Batches.Take(Batches.Count - 1).Append(newest));
 
-        private static Outbox With(IEnumerable<OutboxBatch> batches, DayWriteCount writes) => new Outbox(batches.ToList(), writes);
+        private Outbox With(IEnumerable<OutboxBatch> batches) => new Outbox(batches.ToList(), Writes, _writing);
+    }
+
+    /// <summary>A write the outbox started: the outbox with it out, and the write to hand to the sink.</summary>
+    public sealed class StartedWrite
+    {
+        internal StartedWrite(Outbox outbox, PendingWrite write)
+        {
+            Outbox = outbox;
+            Write = write;
+        }
+
+        public Outbox Outbox { get; }
+
+        public PendingWrite Write { get; }
     }
 
     /// <summary>Whether a game session's batch still takes events and records. Closed set.</summary>
@@ -221,7 +243,7 @@ namespace SharedClient.Analytics
             EnvelopeHeader header,
             IReadOnlyList<JsonObject> events,
             IReadOnlyList<string> records,
-            int dropped,
+            Dropped dropped,
             BatchState state,
             int changesWritten,
             int contentBytes)
@@ -231,7 +253,8 @@ namespace SharedClient.Analytics
             Header = header;
             Events = events;
             Records = records;
-            Dropped = dropped;
+            DroppedEvents = dropped.Events;
+            DroppedRecords = dropped.Records;
             State = state;
             ChangesWritten = changesWritten;
             ContentBytes = contentBytes;
@@ -250,8 +273,11 @@ namespace SharedClient.Analytics
         /// <summary>The session's attempt records, each the exact text RecordJson wrote, in the order the attempts ended.</summary>
         public IReadOnlyList<string> Records { get; }
 
-        /// <summary>The events and records the outbox could not keep, being full.</summary>
-        public int Dropped { get; }
+        /// <summary>The events the outbox could not keep, being full.</summary>
+        public int DroppedEvents { get; }
+
+        /// <summary>The records the outbox could not keep, being full.</summary>
+        public int DroppedRecords { get; }
 
         public BatchState State { get; }
 
@@ -262,7 +288,7 @@ namespace SharedClient.Analytics
         public int ContentBytes { get; }
 
         /// <summary>Each item kept or dropped, and the close.</summary>
-        public int Changes => checked(Events.Count + Records.Count + Dropped + (State == BatchState.Closed ? 1 : 0));
+        public int Changes => checked(Events.Count + Records.Count + DroppedEvents + DroppedRecords + (State == BatchState.Closed ? 1 : 0));
 
         /// <summary>Whether a change is not yet held by a confirmed write.</summary>
         public bool IsWritePending => ChangesWritten < Changes;
@@ -283,48 +309,60 @@ namespace SharedClient.Analytics
         internal bool HasLeft => State == BatchState.Closed && !IsWritePending;
 
         internal static OutboxBatch Open(GameSessionNumber session, UtcInstant openedAt, EnvelopeHeader header) =>
-            new OutboxBatch(session, openedAt, header, Array.Empty<JsonObject>(), Array.Empty<string>(), 0, BatchState.Open, 0, 0);
+            new OutboxBatch(session, openedAt, header, Array.Empty<JsonObject>(), Array.Empty<string>(), new Dropped(0, 0), BatchState.Open, 0, 0);
 
-        /// <summary>A batch as a file kept it, its bytes counted again. Refused when it claims more changes written than it has.</summary>
+        /// <summary>A batch as an envelope held it, with no change written and its bytes counted again; the caller has checked its counts fit.</summary>
         internal static OutboxBatch Restore(
             GameSessionNumber session,
             UtcInstant openedAt,
             EnvelopeHeader header,
             IReadOnlyList<JsonObject> events,
             IReadOnlyList<string> records,
-            int dropped,
-            BatchState state,
-            int changesWritten)
+            Dropped dropped,
+            BatchState state)
         {
             int eventBytes = events.Aggregate(0, (sum, item) => checked(sum + Outbox.Utf8Bytes(JsonWriter.Canonical(item))));
             int recordBytes = records.Aggregate(0, (sum, item) => checked(sum + Outbox.Utf8Bytes(JsonWriter.Canonical(new JsonString(item)))));
-            int bytes = checked(eventBytes + recordBytes);
-            var batch = new OutboxBatch(session, openedAt, header, events.ToList(), records.ToList(), dropped, state, changesWritten, bytes);
-            if (dropped < 0 || changesWritten < 0 || changesWritten > batch.Changes)
-            {
-                throw new ArgumentException("A batch never drops fewer than none, nor has more changes written than made.");
-            }
-
-            return batch;
+            return new OutboxBatch(session, openedAt, header, events.ToList(), records.ToList(), dropped, state, 0, checked(eventBytes + recordBytes));
         }
 
         internal OutboxBatch WithEvent(JsonObject item, int bytes) =>
-            new OutboxBatch(Session, OpenedAt, Header, Events.Append(item).ToList(), Records, Dropped, State, ChangesWritten, checked(ContentBytes + bytes));
+            new OutboxBatch(Session, OpenedAt, Header, Events.Append(item).ToList(), Records, DroppedSoFar, State, ChangesWritten, checked(ContentBytes + bytes));
 
         internal OutboxBatch WithRecord(string item, int bytes) =>
-            new OutboxBatch(Session, OpenedAt, Header, Events, Records.Append(item).ToList(), Dropped, State, ChangesWritten, checked(ContentBytes + bytes));
+            new OutboxBatch(Session, OpenedAt, Header, Events, Records.Append(item).ToList(), DroppedSoFar, State, ChangesWritten, checked(ContentBytes + bytes));
 
-        internal OutboxBatch WithDropped() =>
-            new OutboxBatch(Session, OpenedAt, Header, Events, Records, checked(Dropped + 1), State, ChangesWritten, ContentBytes);
+        internal OutboxBatch WithDroppedEvent() =>
+            new OutboxBatch(Session, OpenedAt, Header, Events, Records, new Dropped(checked(DroppedEvents + 1), DroppedRecords), State, ChangesWritten, ContentBytes);
+
+        internal OutboxBatch WithDroppedRecord() =>
+            new OutboxBatch(Session, OpenedAt, Header, Events, Records, new Dropped(DroppedEvents, checked(DroppedRecords + 1)), State, ChangesWritten, ContentBytes);
 
         internal OutboxBatch Closed() =>
-            new OutboxBatch(Session, OpenedAt, Header, Events, Records, Dropped, BatchState.Closed, ChangesWritten, ContentBytes);
+            new OutboxBatch(Session, OpenedAt, Header, Events, Records, DroppedSoFar, BatchState.Closed, ChangesWritten, ContentBytes);
 
+        /// <summary>The batch written up to <paramref name="changes"/>: never back from more, and never beyond the changes it has.</summary>
         internal OutboxBatch WrittenUpTo(int changes) =>
-            new OutboxBatch(Session, OpenedAt, Header, Events, Records, Dropped, State, Math.Max(ChangesWritten, changes), ContentBytes);
+            new OutboxBatch(Session, OpenedAt, Header, Events, Records, DroppedSoFar, State, Math.Min(Changes, Math.Max(ChangesWritten, changes)), ContentBytes);
+
+        private Dropped DroppedSoFar => new Dropped(DroppedEvents, DroppedRecords);
+
+        /// <summary>The items a batch could not keep: its events and its records, kept apart so the records still pair with the attempts.</summary>
+        internal readonly struct Dropped
+        {
+            public Dropped(int events, int records)
+            {
+                Events = events;
+                Records = records;
+            }
+
+            public int Events { get; }
+
+            public int Records { get; }
+        }
     }
 
-    /// <summary>One write the outbox asks for: a batch, whole, as it stood at one count of its changes.</summary>
+    /// <summary>One write the outbox started: a batch, whole, as it stood at one count of its changes.</summary>
     public sealed class PendingWrite
     {
         internal PendingWrite(GameSessionNumber session, UtcInstant openedAt, int changes, string key, string body)
@@ -340,13 +378,14 @@ namespace SharedClient.Analytics
 
         public UtcInstant OpenedAt { get; }
 
+        /// <summary>The batch's changes the write holds, which its envelope carries too: a destination that keeps only a higher count never takes an older write over a newer one.</summary>
+        public int Changes { get; }
+
         /// <summary>The batch's key (<see cref="OutboxBatch.Key"/>).</summary>
         public string Key { get; }
 
         /// <summary>The batch's envelope as canonical JSON text (<see cref="Envelope"/>): what the destination stores under the key.</summary>
         public string Body { get; }
-
-        internal int Changes { get; }
     }
 
     /// <summary>The most writes the outbox starts on one UTC day (Q91). At least 1; default(DailyWriteCap) allows none and is refused.</summary>

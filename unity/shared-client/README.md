@@ -7,13 +7,16 @@ adapter (P12 item 8, Q91) in `Runtime/Analytics`, namespace `SharedClient.Analyt
 
 - `AnalyticsEvents` builds the events of the shared schema (`docs/shared-design.md` §5) from the engine's own types, each
   with its schema's fields in the schema's words (`EventWords`), and refuses a value that has no place in its event.
-- `Outbox` keeps them, with each attempt's record as the exact text `RecordJson` wrote, in one batch per game session; it
-  asks for one write at a time (`NextWrite`), each a batch whole as an `Envelope`, under a key of the tester, the session
-  and the second its batch opened, at most a daily cap of writes, and lets a batch go only once its session has ended and
-  a write of all of it is confirmed (`Reported`). It holds at most 2 MiB of events and records, and counts what it drops.
-  `OutboxText` is its file, read back strictly.
+- `Outbox` keeps them, with each attempt's record as the exact text `RecordJson` wrote, in one batch per game session; a
+  session's batch ends when the next one's opens. It starts one write at a time (`StartWrite`), each a batch whole as an
+  `Envelope` with its change count, under a key of the tester, the session and the second its batch opened, at most a
+  daily cap of writes, each counted as it starts, and lets a batch go only once its session has ended and a write of all
+  of it is confirmed (`Reported`). It holds at most 2 MiB of events and records, and counts the events and the records it
+  drops apart. `OutboxText` is its file, read back strictly; a write still out when the app stopped is not in it.
 - `IAnalyticsSink` is the destination the game picks (Cloud Save, or an HTTPS server): it writes a batch under its key
-  and deletes everything on withdrawal, each reporting a `SinkResult` through a callback. The package holds none.
+  and deletes everything on withdrawal, once no write is out, each reporting a `SinkResult` through a callback. A
+  destination that can should keep only the higher change count, so a late request never replaces a newer write. The
+  package holds none.
 
 The package never reads a clock and starts nothing: the game passes each moment, and creates the outbox only once the
 player has agreed to send their play data. The interstitial counts join it with the ads SDK, and the offer-screen logic,

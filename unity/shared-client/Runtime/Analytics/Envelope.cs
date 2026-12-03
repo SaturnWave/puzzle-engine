@@ -11,16 +11,22 @@ namespace SharedClient.Analytics
     /// <summary>
     /// A batch as it is sent (Q91): one JSON object holding the format and its version; the header (the game, the build,
     /// the tester, the notice's version and when consent was given, in whole seconds since 1970 UTC); the game session's
-    /// number and the second its batch opened; whether the session had ended; how many items the outbox could not keep;
-    /// the events; and the records, each the exact text RecordJson wrote, held as a JSON string so it arrives byte for
-    /// byte. A destination stores its canonical text (<see cref="JsonWriter.Canonical"/>), which the outbox's file keeps
-    /// too.
+    /// number and the second its batch opened; whether the session had ended; the batch's change count, which only rises
+    /// from one write of it to the next; the events and the records the outbox could not keep; the events; and the
+    /// records, each the exact text RecordJson wrote, held as a JSON string so it arrives byte for byte. A destination
+    /// stores its canonical text (<see cref="JsonWriter.Canonical"/>), which the outbox's file keeps too.
     /// </summary>
     public static class Envelope
     {
         public const string Format = "puzzle-play-data";
 
         public const int FormatVersion = 1;
+
+        /// <summary>
+        /// The most changes a batch read back may have made: half an int's range, so a batch that goes on growing on the phone
+        /// can never overflow its count, whatever a damaged file claimed.
+        /// </summary>
+        public const int MaxChanges = int.MaxValue / 2;
 
         public static JsonObject Json(OutboxBatch batch) => new JsonObject(new[]
         {
@@ -34,16 +40,19 @@ namespace SharedClient.Analytics
             Whole("session", batch.Session.Value),
             Whole("opened_at_s", batch.OpenedAt.UnixSeconds),
             new JsonMember("session_ended", batch.State == BatchState.Closed ? JsonBoolean.True : JsonBoolean.False),
-            Whole("dropped", batch.Dropped),
+            Whole("changes", batch.Changes),
+            Whole("dropped_events", batch.DroppedEvents),
+            Whole("dropped_records", batch.DroppedRecords),
             new JsonMember("events", new JsonArray(batch.Events)),
             new JsonMember("records", new JsonArray(batch.Records.Select(record => new JsonString(record)))),
         });
 
         /// <summary>
-        /// The batch an envelope holds, read strictly: an unknown member, a wrong kind or a bad value is a problem with its
-        /// JSON path, and gives null. Each event must be an object that names its event and its moment; its other fields
-        /// are kept as they were written, under whatever schema the build that wrote them had. The batch comes back with
-        /// no change written; the outbox's file says how many were.
+        /// The batch an envelope holds, read strictly: an unknown member, a wrong kind, a bad value, or a change count other
+        /// than its items, drops and close make, is a problem with its JSON path, and gives null. Each event must be an
+        /// object that names its event and its moment; its other fields are kept as they were written, under whatever
+        /// schema the build that wrote them had. The batch comes back with no change written; the outbox's file says how
+        /// many were.
         /// </summary>
         internal static OutboxBatch? Read(JsonValue value, string path, List<FileProblem> problems)
         {
@@ -74,7 +83,9 @@ namespace SharedClient.Analytics
             long? session = fields.RequiredInteger("session", 1, int.MaxValue);
             long? openedAt = fields.RequiredInteger("opened_at_s", 0, long.MaxValue);
             bool? ended = RequiredBoolean(fields, "session_ended");
-            long? dropped = fields.RequiredInteger("dropped", 0, int.MaxValue);
+            long? changes = fields.RequiredInteger("changes", 0, int.MaxValue);
+            long? droppedEvents = fields.RequiredInteger("dropped_events", 0, int.MaxValue);
+            long? droppedRecords = fields.RequiredInteger("dropped_records", 0, int.MaxValue);
             IReadOnlyList<JsonObject> events = Events(fields, problems);
             IReadOnlyList<string> records = Records(fields, problems);
             fields.RejectUnknownFields();
@@ -88,8 +99,18 @@ namespace SharedClient.Analytics
                 || !(session is long sessionNumber)
                 || !(openedAt is long openedSeconds)
                 || !(ended is bool hasEnded)
-                || !(dropped is long droppedItems))
+                || !(changes is long changeCount)
+                || !(droppedEvents is long eventsDropped)
+                || !(droppedRecords is long recordsDropped))
             {
+                return null;
+            }
+
+            long made = events.Count + records.Count + eventsDropped + recordsDropped + (hasEnded ? 1L : 0L);
+            if (made != changeCount || made > MaxChanges)
+            {
+                fields.Report("changes", "the items, drops and close make " + made.ToString(CultureInfo.InvariantCulture) + ", at most "
+                    + MaxChanges.ToString(CultureInfo.InvariantCulture));
                 return null;
             }
 
@@ -100,9 +121,8 @@ namespace SharedClient.Analytics
                 header,
                 events,
                 records,
-                checked((int)droppedItems),
-                hasEnded ? BatchState.Closed : BatchState.Open,
-                changesWritten: 0);
+                new OutboxBatch.Dropped(checked((int)eventsDropped), checked((int)recordsDropped)),
+                hasEnded ? BatchState.Closed : BatchState.Open);
         }
 
         private static IReadOnlyList<JsonObject> Events(JsonFields fields, List<FileProblem> problems)

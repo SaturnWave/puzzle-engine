@@ -64,6 +64,17 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         [Fact]
+        public void A_plain_level_graded_think_is_refused()
+        {
+            LevelRef level = Level("greybox-jam-1-a", "greybox-jam-1-a-0013");
+            var think = new LevelGrade(PlanOf(peakPar: Option.Some(new CapacityCount(4))), Option.Some(new DeductionGrade.Graded(DeductionRung.D2, new StepCount(3))), LevelKind.Think);
+            var plan = new LevelGrade(PlanOf(peakPar: Option.Some(new CapacityCount(4))), Option.None<DeductionGrade.Graded>(), LevelKind.Plan);
+
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, new AttemptIndex(1), LevelSet.Plain, think));
+            Assert.DoesNotContain("deduction_grade", Text(AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, new AttemptIndex(1), LevelSet.Clue, plan)), StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void A_level_start_refuses_a_level_without_its_names_and_an_attempt_without_its_number()
         {
             var grade = new LevelGrade(PlanOf(peakPar: Option.None<CapacityCount>()), Option.None<DeductionGrade.Graded>(), LevelKind.Plan);
@@ -86,19 +97,26 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         [Theory]
-        [InlineData(EndedBy.Won, "won", "win")]
-        [InlineData(EndedBy.NoLegalMove, "no_legal_move", "fail")]
-        [InlineData(EndedBy.SlotsFull, "slots_full", "fail")]
-        [InlineData(EndedBy.Retry, "retry", "abandoned")]
-        [InlineData(EndedBy.Concede, "concede", "abandoned")]
-        [InlineData(EndedBy.Quit, "quit", "abandoned")]
-        public void How_an_attempt_ended_gives_its_result(EndedBy endedBy, string word, string result)
+        [InlineData(EndedBy.Won, "won", "win", 1)]
+        [InlineData(EndedBy.NoLegalMove, "no_legal_move", "fail", 0)]
+        [InlineData(EndedBy.SlotsFull, "slots_full", "fail", 0)]
+        [InlineData(EndedBy.Retry, "retry", "abandoned", 0)]
+        [InlineData(EndedBy.Concede, "concede", "abandoned", 0)]
+        [InlineData(EndedBy.Quit, "quit", "abandoned", 0)]
+        public void How_an_attempt_ended_gives_its_result(EndedBy endedBy, string word, string result, int stars)
         {
-            AnalyticsEvent end = AnalyticsEvents.LevelEnd(At, endedBy, new MoveCount(9), new ElapsedMs(0), new ParStars(0), SpareUse.Used, new Gold(0));
+            AnalyticsEvent end = AnalyticsEvents.LevelEnd(At, endedBy, new MoveCount(9), new ElapsedMs(0), new ParStars(stars), SpareUse.Used, new Gold(0));
+            string starsText = stars.ToString(CultureInfo.InvariantCulture);
 
             Assert.Equal(
-                $$"""{"client_time_s":1796000000,"ended_by":"{{word}}","event":"level_end","gold_earned":0,"moves":9,"par_stars":0,"result":"{{result}}","spare_used":true,"time_ms":0}""",
+                $$"""{"client_time_s":1796000000,"ended_by":"{{word}}","event":"level_end","gold_earned":0,"moves":9,"par_stars":{{starsText}},"result":"{{result}}","spare_used":true,"time_ms":0}""",
                 Text(end));
+        }
+
+        [Fact]
+        public void A_win_earns_at_least_one_star()
+        {
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelEnd(At, EndedBy.Won, new MoveCount(9), new ElapsedMs(10), new ParStars(0), SpareUse.Unused, new Gold(10)));
         }
 
         [Theory]
@@ -197,6 +215,15 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         [Fact]
+        public void An_offers_count_of_screens_includes_its_own()
+        {
+            var gold = new Gold(20);
+
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.OfferShown(At, GameKind.Jam, PaidOption.AdForSpare, Option.None<GoldPrice>(), gold, new OfferCount(0)));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.OfferResult(At, GameKind.Jam, PaidOption.AdForSpare, Option.None<GoldPrice>(), gold, new OfferCount(0), new OfferChoice.Declined()));
+        }
+
+        [Fact]
         public void A_rewind_goes_back_one_to_the_engines_longest_rewind()
         {
             Assert.Equal(Attempt<LotState, Exit, ExitRejection>.MaxRewind, OfferChoice.LongestRewind);
@@ -254,6 +281,16 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         [Fact]
+        public void A_rewarded_ad_comes_after_the_first_game_with_itself_counted()
+        {
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Spare, Caps(FirstGame.InProgress, 1, 1, 1)));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Spare, Caps(FirstGame.Completed, 0, 1, 1)));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Spare, Caps(FirstGame.Completed, 1, 0, 1)));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Spare, Caps(FirstGame.Completed, 1, 1, 0)));
+            Assert.Equal(EventName.AdRewarded, AnalyticsEvents.AdRewarded(At, AdGrant.Rewind, Caps(FirstGame.Completed, 1, 1, 1)).Name);
+        }
+
+        [Fact]
         public void A_value_outside_its_closed_set_is_refused()
         {
             var grade = new LevelGrade(PlanOf(peakPar: Option.None<CapacityCount>()), Option.None<DeductionGrade.Graded>(), LevelKind.Plan);
@@ -263,7 +300,7 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, (PlayMode)9, level, new AttemptIndex(1), LevelSet.Plain, grade));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, new AttemptIndex(1), (LevelSet)9, grade));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelEnd(At, (EndedBy)9, new MoveCount(1), new ElapsedMs(1), new ParStars(0), SpareUse.Unused, new Gold(0)));
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelEnd(At, EndedBy.Won, new MoveCount(1), new ElapsedMs(1), new ParStars(0), (SpareUse)9, new Gold(0)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelEnd(At, EndedBy.Won, new MoveCount(1), new ElapsedMs(1), new ParStars(1), (SpareUse)9, new Gold(0)));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.FailDetail(At, new NearMiss.No(), (RewindReach)9, FailKind.SlotsFull, Option.None<FailCause>(), new PerMille(0)));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.FailDetail(At, new NearMiss.No(), RewindReach.Winnable, (FailKind)9, Option.None<FailCause>(), new PerMille(0)));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.OfferShown(At, GameKind.Jam, (PaidOption)9, Option.None<GoldPrice>(), new Gold(0), new OfferCount(1)));
@@ -271,8 +308,8 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.SelfBlame(At, (SelfBlameAnswer)9, new PerMille(1000)));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.InsightUsed(At, (InsightUse)9));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.GoldChange(At, (GoldSource)9, amount: new Gold(1), balance: new Gold(1)));
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.AdRewarded(At, (AdGrant)9, new RewardedAdCapState(FirstGame.Completed, new AdCount(0), new AdCount(0), new AdCount(0))));
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Rewind, new RewardedAdCapState((FirstGame)9, new AdCount(0), new AdCount(0), new AdCount(0))));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.AdRewarded(At, (AdGrant)9, Caps(FirstGame.Completed, 1, 1, 1)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Rewind, Caps((FirstGame)9, 1, 1, 1)));
         }
 
         [Fact]
@@ -286,6 +323,9 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         private static string Text(AnalyticsEvent analyticsEvent) => JsonWriter.Canonical(analyticsEvent.Json);
+
+        private static RewardedAdCapState Caps(FirstGame firstGame, int attempt, int session, int day) =>
+            new RewardedAdCapState(FirstGame: firstGame, ThisAttempt: new AdCount(attempt), ThisSession: new AdCount(session), ThisUtcDay: new AdCount(day));
 
         private static PlanGrade PlanOf(Option<CapacityCount> peakPar) =>
             new PlanGrade(Par: new MoveCount(15), DeadEnd: new PerMille(892), SpareNeed: new CapacityCount(0), MinFreeCapacity: new CapacityCount(1), PeakPar: peakPar);
