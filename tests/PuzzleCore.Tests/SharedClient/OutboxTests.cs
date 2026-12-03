@@ -264,6 +264,20 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         [Fact]
+        public void While_one_write_is_out_a_report_of_another_changes_nothing()
+        {
+            Outbox outbox = Outbox.Empty.Opened(Session(1), Header(), At(0)).WithEvent(AnalyticsEvents.SessionStart(At(0)));
+            StartedWrite mine = Begin(outbox, At(1));
+            StartedWrite other = Begin(outbox, At(1));
+
+            Outbox after = mine.Outbox.Reported(other.Write, SinkResult.Done);
+
+            Assert.Same(mine.Outbox, after);
+            Assert.True(after.IsWriting);
+            Assert.Equal(0, after.Batches[0].ChangesWritten);
+        }
+
+        [Fact]
         public void A_cap_allows_at_least_one_write_and_results_keep_to_their_set()
         {
             Outbox outbox = Outbox.Empty.Opened(Session(1), Header(), At(0)).WithEvent(AnalyticsEvents.SessionStart(At(0)));
