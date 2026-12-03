@@ -2,13 +2,27 @@
 
 The puzzle games' shared client package (Q55): logic and plain building blocks for both Unity projects, never a
 game's look. Each game styles its own screens. Today it holds the game-session and UTC-day counters that the fail offer
-reads (`PlayCounters`, Q4 and Q44, with `UtcInstant`, `UtcDay`, `DayAdCount` and `GameSessionNumber`). The interstitial
-counts join it with the ads SDK, and the offer-screen logic, the analytics adapter, input and the UI kit as the games build
-them, by small additions.
+reads (`PlayCounters`, Q4 and Q44, with `UtcInstant`, `UtcDay`, `DayAdCount` and `GameSessionNumber`), and the analytics
+adapter (P12 item 8, Q91) in `Runtime/Analytics`, namespace `SharedClient.Analytics`:
+
+- `AnalyticsEvents` builds the events of the shared schema (`docs/shared-design.md` §5) from the engine's own types, each
+  with its schema's fields in the schema's words (`EventWords`), and refuses a value that has no place in its event.
+- `Outbox` keeps them, with each attempt's record as the exact text `RecordJson` wrote, in one batch per game session; it
+  asks for one write at a time (`NextWrite`), each a batch whole as an `Envelope`, under a key of the tester, the session
+  and the second its batch opened, at most a daily cap of writes, and lets a batch go only once its session has ended and
+  a write of all of it is confirmed (`Reported`). It holds at most 2 MiB of events and records, and counts what it drops.
+  `OutboxText` is its file, read back strictly.
+- `IAnalyticsSink` is the destination the game picks (Cloud Save, or an HTTPS server): it writes a batch under its key
+  and deletes everything on withdrawal, each reporting a `SinkResult` through a callback. The package holds none.
+
+The package never reads a clock and starts nothing: the game passes each moment, and creates the outbox only once the
+player has agreed to send their play data. The interstitial counts join it with the ads SDK, and the offer-screen logic,
+input and the UI kit as the games build them, by small additions.
 
 - `Runtime/` is the package's code: assembly `Shared.Client`, namespace `SharedClient` (a namespace part named
   `Shared` is a Visual Basic keyword, which the engine's analyzers refuse: CA1716). It references no UnityEngine
-  (`noEngineReferences`) and only `PuzzleCore.dll` among the engine's DLLs, which each game stages into its project.
+  (`noEngineReferences`) and only `PuzzleCore.dll` and `PuzzleMeta.dll` (the gold and money the events carry) among the
+  engine's DLLs, which each game stages into its project.
 - `Tests/Editor/` holds the package's own tests, `Shared.Client.Tests`, which each game's Unity checks run in EditMode,
   once under tr-TR and once under sv-SE (`PUZZLE_TEST_CULTURE`). They fail when the variable names neither, and their
   culture guard (`CultureGuardTests`) has the two tests, and writes the line, that the games' report checks look for.
