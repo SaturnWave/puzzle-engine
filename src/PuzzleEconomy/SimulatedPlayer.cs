@@ -28,7 +28,10 @@ namespace PuzzleEconomy
     /// </summary>
     internal sealed class SimulatedPlayer
     {
-        /// <summary>At most this many fail screens and rescues in one attempt: when the last rescue fails too, the attempt ends.</summary>
+        /// <summary>
+        /// At most this many fail screens and rescues in one attempt: when the last rescue fails too, the attempt ends. This is
+        /// a limit of the model only, as the game caps no rescues within an attempt (Q123, reading 8).
+        /// </summary>
         internal const int FailRoundsPerAttempt = 3;
 
         private const int SecondsPerDay = 24 * 60 * 60;
@@ -479,11 +482,11 @@ namespace PuzzleEconomy
                 _lives = LifeCounter.Full(_settings.Lives);
             }
 
-            ShowInterstitialMaybe();
+            ShowInterstitialMaybe(level.Number);
         }
 
         /// <summary>Asks the shipped interstitial rule after a won campaign level (a rescued win counts as any win).</summary>
-        private void ShowInterstitialMaybe()
+        private void ShowInterstitialMaybe(LevelNumber won)
         {
             _winsSinceInterstitial++;
             var caps = new InterstitialCapState(
@@ -496,7 +499,7 @@ namespace PuzzleEconomy
                 SinceLastRewardedAd: SinceMaybe(_lastRewardedAd),
                 InterstitialsThisUtcDay: new InterstitialCount(_interstitials.On(_now.Day)),
                 RewardedAdsThisUtcDay: _settings.RewardedAdDayLimit.AsTheRuleSees(Counters.RewardedAdsOfDay.On(_now.Day)));
-            OnboardingStage onboarding = _levelsWon >= _settings.Onboarding.EndsWhenWon.Value ? OnboardingStage.Completed : OnboardingStage.InProgress;
+            OnboardingStage onboarding = _settings.Onboarding.StageAtTheEndOf(won);
             switch (Interstitials.After(new LevelEndContext(PlayMode.Campaign, new Outcome.Won(), onboarding, Entitlement(), caps)))
             {
                 case InterstitialSlot.Show:
