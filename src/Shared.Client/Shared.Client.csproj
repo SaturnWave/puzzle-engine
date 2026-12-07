@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PuzzleCore\PuzzleCore.csproj" />
+    <ProjectReference Include="..\PuzzleMeta\PuzzleMeta.csproj" />
   </ItemGroup>
 </Project>
