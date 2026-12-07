@@ -419,6 +419,29 @@ namespace PuzzleCore.Tests.Economy
             Assert.Equal(300 + 5 * stars, day.Total(Metric.GoldFromStars));
         }
 
+        [Theory]
+        [InlineData(0, 2)]
+        [InlineData(1, 1)]
+        [InlineData(2, 1)]
+        public void A_rewind_that_wins_after_its_attempts_spare_failed_earns_the_spares_peak(int slack, int stars)
+        {
+            // Levels 1-20 are won at three stars (300 gold of stars); level 21's first attempt fails with a near miss and a
+            // winnable rewind. The player buys the spare, which fails, then the rewind, which wins. The spare's bay was full at
+            // the second fail, so the win peaks one bay above the tray, as a spare's own win does: the stars count every move
+            // the attempt played (Q123).
+            OfferTakeUp buysBoth = NoOffers with { Spare = new PerMille(PerMille.Whole), Rewind = new PerMille(PerMille.Whole) };
+            Estimates onlyTheRewindWins = Plain with { WinAfterSpare = new PerMille(0), WinAfterRewind = new PerMille(PerMille.Whole) };
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(40, 20, Runs(nearMiss: 200, rewind: 200), slack: slack),
+                WinningGreybox,
+                null,
+                Profile(WinningGreybox, play: Habits(attempts: 21), offers: buysBoth, estimates: onlyTheRewindWins)));
+
+            Assert.Equal((1, 1), (day.Total(Metric.SparesBought), day.Total(Metric.RewindsBought)));
+            Assert.Equal(1, day.Total(Metric.RescuedWins));
+            Assert.Equal(300 + 5 * stars, day.Total(Metric.GoldFromStars));
+        }
+
         [Fact]
         public void The_fail_screen_sells_the_rewind_for_an_ad_and_for_gold_at_its_own_price()
         {
