@@ -67,13 +67,40 @@ namespace PuzzleCore.Gen
         /// built it, and each level's id, slot, fingerprint and canonical text. A pack as first built: pack version 1,
         /// nothing retired.
         /// </summary>
-        public static PackFile ContainerOf(GradedLotPack pack) => new(
+        public static PackFile ContainerOf(GradedLotPack pack) => ContainerOf(pack, PackVersion.First);
+
+        /// <summary>
+        /// The next version of a released pack (Q120): the rebuilt pack's container one version above the released one, under
+        /// the rebuilt pack's own id (a changed pack gets a new pack id), and the map from the released version to it,
+        /// slot by slot, which the update ships beside it. Refused: a released pack of another game, and a rebuilt pack with
+        /// the released one's id.
+        /// </summary>
+        public static PackUpdate NextVersionOf(PackFile released, GradedLotPack rebuilt)
+        {
+            if (released.Game != GameKind.Jam)
+            {
+                throw new ArgumentException("The pack writer writes Jam packs.", nameof(released));
+            }
+
+            if (rebuilt.Pack == released.Pack)
+            {
+                throw new ArgumentException("A changed pack gets a new pack id.", nameof(rebuilt));
+            }
+
+            PackFile next = ContainerOf(rebuilt, new PackVersion(checked(released.PackVersion.Value + 1)));
+            return new PackUpdate(next, PackMap.Between(released, next));
+        }
+
+        private static PackFile ContainerOf(GradedLotPack pack, PackVersion version) => new(
             GameKind.Jam,
             pack.Pack,
-            PackVersion.First,
+            version,
             LotText.RulesVersion,
             pack.GeneratorVersion,
             levels: ReadOnlyArray.CopyOf(pack.Levels.Select(lot => new PackLevel(lot.Id, lot.Slot, lot.Fingerprint, LotText.Write(lot.Built.Level)))),
             retired: ReadOnlyArray.Empty<PackLevel>());
     }
+
+    /// <summary>The next version of a released pack and the map that carries each player's progress to it (Q120).</summary>
+    public sealed record PackUpdate(PackFile Pack, PackMap Map);
 }
