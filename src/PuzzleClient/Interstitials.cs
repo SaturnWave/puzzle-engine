@@ -25,7 +25,13 @@ namespace PuzzleClient
     /// since each moment, in whole seconds, and the counts of the UTC day, which rolls over at 00:00 UTC. Build it with
     /// named arguments: the four times share one unit.
     /// </summary>
-    /// <param name="SinceAccountCreated">Since the server created the player's account; None when the player has no account (Q34).</param>
+    /// <param name="SinceAccountCreated">
+    /// With an account, the time since the player's first days began, as the caller counts them; None when the player has
+    /// no account, and the first days then begin at the first launch (Q34). By T33's default the caller passes the time
+    /// since the server created the account, so an account made after the first launch starts the first days again, which
+    /// Sealed Vials keeps. Covered Lot passes the longer of the account's age and the time since this phone's first launch,
+    /// so its first days begin at the earlier of the two (Q122, reading 2).
+    /// </param>
     /// <param name="SinceFirstLaunch">Since the app's first launch on this device.</param>
     /// <param name="LastInterstitial">The last interstitial shown; None before the first.</param>
     /// <param name="SinceLastPurchase">Since the player's last real-money purchase; None before the first.</param>
@@ -73,7 +79,7 @@ namespace PuzzleClient
         /// <summary>The player is in onboarding (TC7).</summary>
         Onboarding,
 
-        /// <summary>Within 72 hours of the account's creation or, with no account, of the first launch (K8, T33, Q34).</summary>
+        /// <summary>Within 72 hours of the start of the player's first days, as <see cref="InterstitialCapState.SinceAccountCreated"/> sets it (K8, T33, Q34).</summary>
         FirstThreeDays,
 
         /// <summary>Within 7 days of a purchase (K24).</summary>
@@ -237,9 +243,11 @@ namespace PuzzleClient
             mode is PlayMode.Campaign or PlayMode.Casebook or PlayMode.WeeklyTwist or PlayMode.Siege;
 
         /// <summary>
-        /// How long ago the first days began: at the account's creation (T33) or, with no account, at the first launch
-        /// (Q34). An account made after the first launch starts them again, as T33 counts from the account, so a new
-        /// player on a device that someone used before still gets their own first days.
+        /// How long ago the first days began: the time the caller passes for an account, or with no account the time since
+        /// the first launch (Q34). By T33's default the caller passes the account's age, so an account made after the first
+        /// launch starts the first days again, and a new player on a device that someone used before still gets their own;
+        /// Sealed Vials keeps this. Covered Lot passes the longer of the account's age and the time since this phone's first
+        /// launch, so its first days begin at the earlier of the two (Q122, reading 2).
         /// </summary>
         private static Duration SinceFirstDaysBegan(InterstitialCapState caps) => caps.SinceAccountCreated.Or(caps.SinceFirstLaunch);
 

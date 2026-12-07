@@ -580,6 +580,9 @@ public static class Interstitials { public static InterstitialSlot After(LevelEn
 // ad; 3 rewarded ads (Q33) and 6 interstitials per UTC day; 4 minutes and 3 won levels between two interstitials. Only
 // Campaign, Casebook, WeeklyTwist and Siege results may show one, so an enum value outside its set shows none. A rescue
 // continues the attempt, which is decided only when it ends, so a level won after a rescue counts as any won level.
+// Here: SinceAccountCreated is what the caller passes as the time since the first days began. In Covered Lot, with an
+// account, it is the longer of the account's age and the time since this phone's first launch, so the 72 hours count from
+// the earlier of the two (Q122, reading 2). The restart above stays T33's default, which Sealed Vials keeps.
 ```
 
 **Decided by the user on 2026-11-07, second round (both games):**
