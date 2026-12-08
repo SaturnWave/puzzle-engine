@@ -169,6 +169,24 @@ namespace PuzzleCore.Records
                 ? Option.None<LevelId>()
                 : Parse(string.Concat(pack.Value, "-", slot.Value.ToString("0000", CultureInfo.InvariantCulture)));
 
+        /// <summary>
+        /// The slot this id names in <paramref name="pack"/>, the inverse of <see cref="For"/>: None when the id is not one
+        /// of the pack's slot ids, such as another pack's level, a hand-made level's own id, or a slot written with more
+        /// leading zeros than <see cref="For"/> writes.
+        /// </summary>
+        public Option<LevelIndex> SlotIn(PackId pack)
+        {
+            string prefix = pack.Value + "-";
+            if (pack == default || Value is null || !Value.StartsWith(prefix, StringComparison.Ordinal)
+                || !int.TryParse(Value.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int slot))
+            {
+                return Option.None<LevelIndex>();
+            }
+
+            var index = new LevelIndex(slot);
+            return For(pack, index) == Option.Some(this) ? Option.Some(index) : Option.None<LevelIndex>();
+        }
+
         public bool Equals(LevelId other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => obj is LevelId other && Equals(other);

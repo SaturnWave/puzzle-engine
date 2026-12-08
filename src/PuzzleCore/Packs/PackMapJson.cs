@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using PuzzleCore.Json;
 using PuzzleCore.Randomness;
@@ -6,24 +7,24 @@ using PuzzleCore.Records;
 namespace PuzzleCore.Packs
 {
     /// <summary>
-    /// The pc-pack-map JSON, {newPackId}.pack-map.json (Q120; a public contract: it changes only by addition, with a version
-    /// bump):
+    /// The pc-pack-map JSON, {packId}.v{newPackVersion}.pack-map.json (Q120, Q155; a public contract: it changes only by
+    /// addition, with a version bump):
     /// <code>
     /// {
     ///   "format": "pc-pack-map", "formatVersion": 1, "game": "Jam",
-    ///   "oldPackId": "campaign-jam", "oldPackVersion": 1, "newPackId": "campaign-jam-2", "newPackVersion": 2,
+    ///   "packId": "campaign-jam", "oldPackVersion": 1, "newPackVersion": 2,
     ///   "slots": [
-    ///     { "slot": 0, "oldLevelId": "campaign-jam-0000", "newLevelId": "campaign-jam-2-0000" },
-    ///     { "slot": 1, "oldLevelId": "campaign-jam-0001" },
-    ///     { "slot": 2, "newLevelId": "campaign-jam-2-0002" }
+    ///     { "slot": 0, "change": "Kept" },
+    ///     { "slot": 1, "change": "Dropped" },
+    ///     { "slot": 2, "change": "Added" }
     ///   ]
     /// }
     /// </code>
-    /// Each slot names the level each version has there and leaves out a version that has none, never writing null: both
-    /// ids for a mapped slot, the old one alone for a level that leaves the map, the new one alone for a level the new
-    /// version adds. Writing gives the canonical text (<see cref="JsonWriter"/>). Reading is strict, like
-    /// <see cref="PackJson"/>: unknown fields, bad values and slots that break the <see cref="PackMap"/> rules are reported
-    /// with their JSON paths, and the reader never throws.
+    /// One entry for each slot either version has a level at, in strictly ascending order: "Kept" when both versions have
+    /// one, "Dropped" when only the released version has, "Added" when only the new one has. A slot's level has the same
+    /// id in every version, {packId}-{slot:0000}, so the file names no level id. Writing gives the canonical text
+    /// (<see cref="JsonWriter"/>). Reading is strict, like <see cref="PackJson"/>: unknown fields, bad values, and a header
+    /// or slots that break the <see cref="PackMap"/> rules are reported with their JSON paths, and the reader never throws.
     /// </summary>
     public static class PackMapJson
     {
@@ -39,9 +40,8 @@ namespace PuzzleCore.Packs
                 new JsonMember("format", new JsonString(Format)),
                 new JsonMember("formatVersion", new JsonInteger(FormatVersion)),
                 new JsonMember("game", new JsonString(ContractNames.Of(map.Game))),
-                new JsonMember("oldPackId", new JsonString(map.OldPack.Value)),
+                new JsonMember("packId", new JsonString(map.Pack.Value)),
                 new JsonMember("oldPackVersion", new JsonInteger(map.OldVersion.Value)),
-                new JsonMember("newPackId", new JsonString(map.NewPack.Value)),
                 new JsonMember("newPackVersion", new JsonInteger(map.NewVersion.Value)),
                 new JsonMember("slots", SlotsJson(map.Slots)),
             });
@@ -82,32 +82,32 @@ namespace PuzzleCore.Packs
                 root.Report("game", "unknown game");
             }
 
-            Option<PackId> oldPack = PackIdOf(root, "oldPackId");
+            Option<PackId> pack = PackId.Parse(root.RequiredString("packId") ?? string.Empty);
+            if (!pack.HasValue)
+            {
+                root.Report("packId", IdAlphabet);
+            }
+
             long? oldVersion = root.RequiredInteger("oldPackVersion", 1, int.MaxValue);
-            Option<PackId> newPack = PackIdOf(root, "newPackId");
             long? newVersion = root.RequiredInteger("newPackVersion", 1, int.MaxValue);
             ReadOnlyArray<PackMapSlot> slots = ReadSlots(root, problems);
             root.RejectUnknownFields();
             bool hasGame = game.TryGet(out GameKind gameKind);
-            bool hasOldPack = oldPack.TryGet(out PackId oldPackId);
-            bool hasNewPack = newPack.TryGet(out PackId newPackId);
-            if (problems.Count > 0 || !hasGame || !hasOldPack || !hasNewPack || oldVersion is null || newVersion is null)
+            bool hasPack = pack.TryGet(out PackId packId);
+            if (problems.Count > 0 || !hasGame || !hasPack || oldVersion is null || newVersion is null)
             {
                 return Invalid(problems);
             }
 
-            if (newPackId == oldPackId)
+            var released = new PackVersion((int)oldVersion.Value);
+            var next = new PackVersion((int)newVersion.Value);
+            foreach (PackMapHeaderProblem problem in PackMap.HeaderProblems(packId, released, next))
             {
-                root.Report("newPackId", "a changed pack gets a new pack id");
-            }
-
-            if (newVersion.Value <= oldVersion.Value)
-            {
-                root.Report("newPackVersion", "the new version is above the released one");
+                root.Report(problem.Field, problem.Message);
             }
 
             // Every slot parsed, so an index here is the slot's index in the file.
-            foreach (PackMapProblem problem in PackMap.SlotProblems(oldPackId, newPackId, slots))
+            foreach (PackMapProblem problem in PackMap.SlotProblems(packId, slots))
             {
                 string entry = JsonPath.Index(root.PathOf("slots"), problem.Index);
                 problems.Add(new FileProblem(JsonPath.Member(entry, problem.Field), problem.Message));
@@ -118,13 +118,7 @@ namespace PuzzleCore.Packs
                 return Invalid(problems);
             }
 
-            return new PackMapReadResult.Read(new PackMap(
-                gameKind,
-                oldPack: oldPackId,
-                oldVersion: new PackVersion((int)oldVersion.Value),
-                newPack: newPackId,
-                newVersion: new PackVersion((int)newVersion.Value),
-                slots: slots));
+            return new PackMapReadResult.Read(new PackMap(gameKind, packId, oldVersion: released, newVersion: next, slots: slots));
         }
 
         private static JsonValue SlotsJson(ReadOnlyArray<PackMapSlot> slots)
@@ -132,32 +126,14 @@ namespace PuzzleCore.Packs
             var items = new List<JsonValue>();
             foreach (PackMapSlot slot in slots)
             {
-                var members = new List<JsonMember> { new JsonMember("slot", new JsonInteger(slot.Slot.Value)) };
-                if (slot.OldLevelIfAny.TryGet(out LevelId oldLevel))
+                items.Add(new JsonObject(new[]
                 {
-                    members.Add(new JsonMember("oldLevelId", new JsonString(oldLevel.Value)));
-                }
-
-                if (slot.NewLevelIfAny.TryGet(out LevelId newLevel))
-                {
-                    members.Add(new JsonMember("newLevelId", new JsonString(newLevel.Value)));
-                }
-
-                items.Add(new JsonObject(members));
+                    new JsonMember("slot", new JsonInteger(slot.Slot.Value)),
+                    new JsonMember("change", new JsonString(NameOf(slot.Change))),
+                }));
             }
 
             return new JsonArray(items);
-        }
-
-        private static Option<PackId> PackIdOf(JsonFields root, string name)
-        {
-            Option<PackId> pack = PackId.Parse(root.RequiredString(name) ?? string.Empty);
-            if (!pack.HasValue)
-            {
-                root.Report(name, IdAlphabet);
-            }
-
-            return pack;
         }
 
         private static ReadOnlyArray<PackMapSlot> ReadSlots(JsonFields root, List<FileProblem> problems)
@@ -167,7 +143,7 @@ namespace PuzzleCore.Packs
             for (int index = 0; array is not null && index < array.Items.Count; index++)
             {
                 JsonFields? fields = JsonFields.Of(array.Items[index], JsonPath.Index(root.PathOf("slots"), index), problems);
-                if (fields is not null && ReadSlot(fields, problems).TryGet(out PackMapSlot? slot))
+                if (fields is not null && ReadSlot(fields).TryGet(out PackMapSlot? slot))
                 {
                     slots.Add(slot);
                 }
@@ -176,63 +152,42 @@ namespace PuzzleCore.Packs
             return ReadOnlyArray.CopyOf(slots);
         }
 
-        private static Option<PackMapSlot> ReadSlot(JsonFields fields, List<FileProblem> problems)
+        private static Option<PackMapSlot> ReadSlot(JsonFields fields)
         {
             long? slot = fields.RequiredInteger("slot", 0, int.MaxValue);
-            bool oldRead = TryOptionalLevel(fields, "oldLevelId", out Option<LevelId> oldLevel);
-            bool newRead = TryOptionalLevel(fields, "newLevelId", out Option<LevelId> newLevel);
+            string? name = fields.RequiredString("change");
+            Option<SlotChange> change = ChangeNamed(name ?? string.Empty);
+            if (name is not null && !change.HasValue)
+            {
+                fields.Report("change", "expected \"Kept\", \"Dropped\" or \"Added\"");
+            }
+
             fields.RejectUnknownFields();
-            if (slot is null || !oldRead || !newRead)
-            {
-                return Option.None<PackMapSlot>();
-            }
-
-            var index = new LevelIndex((int)slot.Value);
-            bool hasOld = oldLevel.TryGet(out LevelId oldId);
-            bool hasNew = newLevel.TryGet(out LevelId newId);
-            if (hasOld && hasNew)
-            {
-                return Option.Some<PackMapSlot>(new PackMapSlot.Mapped(index, oldId, newId));
-            }
-
-            if (hasOld)
-            {
-                return Option.Some<PackMapSlot>(new PackMapSlot.Dropped(index, oldId));
-            }
-
-            if (hasNew)
-            {
-                return Option.Some<PackMapSlot>(new PackMapSlot.Added(index, newId));
-            }
-
-            problems.Add(new FileProblem(fields.Path, "a slot names its old level, its new level or both"));
-            return Option.None<PackMapSlot>();
+            return slot is not null && change.TryGet(out SlotChange known)
+                ? Option.Some(new PackMapSlot(new LevelIndex((int)slot.Value), known))
+                : Option.None<PackMapSlot>();
         }
 
-        /// <summary>The optional level id: None when it is absent; false after reporting a value that is no level id.</summary>
-        private static bool TryOptionalLevel(JsonFields fields, string name, out Option<LevelId> level)
+        /// <summary>The change's name in the file. Never the enum's ToString or ordinal.</summary>
+        private static string NameOf(SlotChange change) => change switch
         {
-            level = Option.None<LevelId>();
-            JsonValue? value = fields.Optional(name);
-            if (value is null)
+            SlotChange.Kept => "Kept",
+            SlotChange.Dropped => "Dropped",
+            SlotChange.Added => "Added",
+            _ => throw new ArgumentOutOfRangeException(nameof(change), change, "Unknown slot change."),
+        };
+
+        private static Option<SlotChange> ChangeNamed(string name)
+        {
+            foreach (SlotChange change in new[] { SlotChange.Kept, SlotChange.Dropped, SlotChange.Added })
             {
-                return true;
+                if (string.Equals(NameOf(change), name, StringComparison.Ordinal))
+                {
+                    return Option.Some(change);
+                }
             }
 
-            string? text = fields.AsString(value, fields.PathOf(name));
-            if (text is null)
-            {
-                return false;
-            }
-
-            if (!LevelId.Parse(text).TryGet(out LevelId id))
-            {
-                fields.Report(name, IdAlphabet);
-                return false;
-            }
-
-            level = Option.Some(id);
-            return true;
+            return Option.None<SlotChange>();
         }
 
         private static PackMapReadResult Invalid(List<FileProblem> problems) =>
