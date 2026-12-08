@@ -73,8 +73,10 @@ namespace PuzzleCore.Gen
         /// The next version of a released pack (Q120, Q155): the rebuilt pack's container under the same pack id, one version
         /// above the released one, whose <see cref="PackFile.Retired"/> keeps the boards the released version had retired and
         /// each board the update replaces or drops, so old records stay verifiable; and the map from the released version to
-        /// it, slot by slot, which the update ships beside it. Boards are seeded from the pack id, so a slot whose
-        /// plan and generator have not changed rebuilds the same board, and an update that only adds levels replaces none.
+        /// it, slot by slot, which the update ships beside it. Each try is seeded from the pack id, the slot and the try, and
+        /// the slots are built in order through the novelty gate (<see cref="LotPackSequence"/>, TC8), so a slot rebuilds the
+        /// same board when its plan, the generator and the levels built before it have not changed: an update that only adds
+        /// levels at the end replaces none, but a change at one slot can change the boards after it.
         /// Refused: a released pack of another game, a rebuilt pack under another id, and a rebuilt pack whose levels are the
         /// released ones (a version rises only when its levels change).
         /// </summary>
