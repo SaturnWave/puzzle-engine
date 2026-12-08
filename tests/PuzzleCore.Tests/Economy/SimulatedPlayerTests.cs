@@ -407,8 +407,8 @@ namespace PuzzleCore.Tests.Economy
         public void A_rescued_wins_stars_follow_its_peak_by_the_levels_slack_and_the_rescue(int slack, bool rewind, int stars)
         {
             // Levels 1-20 are won at three stars (300 gold of stars); level 21's first attempt fails, and the rescue the player
-            // buys wins. The tray was full at the fail, PeakPar plus the slack: a rewind's win peaks there, and a spare's one
-            // bay above. Three stars at PeakPar, two one above it, one otherwise.
+            // buys wins. The tray was full at the fail, PeakPar plus the slack: a lone rewind's win peaks there, and a spare's
+            // one bay above. Three stars at PeakPar, two one above it, one otherwise.
             BotRuns fails = rewind ? Runs(rewind: 200) : Runs(nearMiss: 200);
             OfferTakeUp buys = rewind ? NoOffers with { Rewind = new PerMille(PerMille.Whole) } : NoOffers with { Spare = new PerMille(PerMille.Whole) };
             Estimates rescuesWin = Plain with { WinAfterSpare = new PerMille(PerMille.Whole), WinAfterRewind = new PerMille(PerMille.Whole) };
