@@ -298,14 +298,31 @@ namespace PuzzleCore.Tests.Economy
         [Fact]
         public void Interstitials_wait_for_onboarding_and_the_first_72_hours_then_keep_their_caps()
         {
-            // 30 won levels a day: none in onboarding (levels 1-19; level 20's win ends it) or the first 72 hours, then at
-            // most 6 a day, 4 minutes and 3 wins apart. Day 3's session may still fall inside the 72 hours; days 4 and 5 cannot.
+            // 30 won levels a day: none in onboarding (levels 1-20, as the win that ends it still counts, Q124's reading 5) or
+            // the first 72 hours, then at most 6 a day, 4 minutes and 3 wins apart. Day 3's session may still fall inside the
+            // 72 hours; days 4 and 5 cannot.
             ProfileResult days = OnePlayer(Inputs(Campaign(300, 300, AlwaysWins), WinningGreybox, null, Profile(WinningGreybox, play: Habits(attempts: 30))), days: 6);
 
-            Assert.Equal(19, days.Total(Metric.SkippedOnboarding));
+            Assert.Equal(20, days.Total(Metric.SkippedOnboarding));
             Assert.True(days.Total(Metric.SkippedFirstThreeDays) >= 70);
             Assert.InRange(days.Total(Metric.Interstitials), 12, 18);
             Assert.True(days.Total(Metric.SkippedTooSoon) + days.Total(Metric.SkippedTooFewWins) > 0);
+        }
+
+        [Fact]
+        public void The_win_that_ends_onboarding_still_counts_as_onboarding_so_the_first_interstitial_follows_the_next_win()
+        {
+            // Four won levels a day, each taking 22 to 37 seconds (Q124, reading 5). Days 0-4 win levels 1-20, and level 20's
+            // win on day 4, past the first 72 hours, still counts as onboarding. Level 21, day 5's first, shows the first
+            // interstitial; levels 22-24 come less than 4 minutes after it.
+            ProfileResult days = OnePlayer(
+                Inputs(Campaign(40, 40, AlwaysWins), WinningGreybox, null, Profile(WinningGreybox, play: Habits(attempts: 4, attemptSeconds: 30))),
+                days: 6);
+
+            Assert.Equal(20, days.Total(Metric.SkippedOnboarding));
+            Assert.Equal(0, days.Total(Metric.SkippedFirstThreeDays));
+            Assert.Equal(1, days.Total(Metric.Interstitials));
+            Assert.Equal(3, days.Total(Metric.SkippedTooSoon));
         }
 
         [Fact]
@@ -390,14 +407,37 @@ namespace PuzzleCore.Tests.Economy
         public void A_rescued_wins_stars_follow_its_peak_by_the_levels_slack_and_the_rescue(int slack, bool rewind, int stars)
         {
             // Levels 1-20 are won at three stars (300 gold of stars); level 21's first attempt fails, and the rescue the player
-            // buys wins. The tray was full at the fail, PeakPar plus the slack: a rewind's win peaks there, and a spare's one
-            // bay above. Three stars at PeakPar, two one above it, one otherwise.
+            // buys wins. The tray was full at the fail, PeakPar plus the slack: a lone rewind's win peaks there, and a spare's
+            // one bay above. Three stars at PeakPar, two one above it, one otherwise.
             BotRuns fails = rewind ? Runs(rewind: 200) : Runs(nearMiss: 200);
             OfferTakeUp buys = rewind ? NoOffers with { Rewind = new PerMille(PerMille.Whole) } : NoOffers with { Spare = new PerMille(PerMille.Whole) };
             Estimates rescuesWin = Plain with { WinAfterSpare = new PerMille(PerMille.Whole), WinAfterRewind = new PerMille(PerMille.Whole) };
             ProfileResult day = OnePlayer(Inputs(
                 Campaign(40, 20, fails, slack: slack), WinningGreybox, null, Profile(WinningGreybox, play: Habits(attempts: 21), offers: buys, estimates: rescuesWin)));
 
+            Assert.Equal(1, day.Total(Metric.RescuedWins));
+            Assert.Equal(300 + 5 * stars, day.Total(Metric.GoldFromStars));
+        }
+
+        [Theory]
+        [InlineData(0, 2)]
+        [InlineData(1, 1)]
+        [InlineData(2, 1)]
+        public void A_rewind_that_wins_after_its_attempts_spare_failed_earns_the_spares_peak(int slack, int stars)
+        {
+            // Levels 1-20 are won at three stars (300 gold of stars); level 21's first attempt fails with a near miss and a
+            // winnable rewind. The player buys the spare, which fails, then the rewind, which wins. The spare's bay was full at
+            // the second fail, so the win peaks one bay above the tray, as a spare's own win does: the stars count every move
+            // the attempt played (Q123).
+            OfferTakeUp buysBoth = NoOffers with { Spare = new PerMille(PerMille.Whole), Rewind = new PerMille(PerMille.Whole) };
+            Estimates onlyTheRewindWins = Plain with { WinAfterSpare = new PerMille(0), WinAfterRewind = new PerMille(PerMille.Whole) };
+            ProfileResult day = OnePlayer(Inputs(
+                Campaign(40, 20, Runs(nearMiss: 200, rewind: 200), slack: slack),
+                WinningGreybox,
+                null,
+                Profile(WinningGreybox, play: Habits(attempts: 21), offers: buysBoth, estimates: onlyTheRewindWins)));
+
+            Assert.Equal((1, 1), (day.Total(Metric.SparesBought), day.Total(Metric.RewindsBought)));
             Assert.Equal(1, day.Total(Metric.RescuedWins));
             Assert.Equal(300 + 5 * stars, day.Total(Metric.GoldFromStars));
         }
@@ -470,43 +510,49 @@ namespace PuzzleCore.Tests.Economy
         public void After_the_first_interstitial_three_won_levels_come_between_two_when_levels_take_minutes()
         {
             // Thirty won levels a day, each taking five minutes or more, so the 4 minutes between interstitials always pass and
-            // the 3 won levels decide. Level 150, day 4's last, ends onboarding and shows the first interstitial. Day 5: two
-            // levels too few, then one shown, six times (the day's cap); the cap holds back its last 12 levels.
+            // the 3 won levels decide. Level 150, day 4's last, ends onboarding, and its own win still counts as onboarding.
+            // Day 5: level 151 shows the first interstitial, then two levels too few and one shown, five times, which reaches
+            // the day's cap of 6; the cap holds back its last 14 levels.
             ProfileResult days = OnePlayer(
                 Inputs(Campaign(400, 400, AlwaysWins), WinningGreybox, LateOnboarding, Profile(WinningGreybox, play: Habits(attempts: 30, attemptSeconds: 400))),
                 days: 6);
 
-            Assert.Equal(149, days.Total(Metric.SkippedOnboarding));
-            Assert.Equal(7, days.Total(Metric.Interstitials));
-            Assert.Equal(12, days.Total(Metric.SkippedTooFewWins));
+            Assert.Equal(150, days.Total(Metric.SkippedOnboarding));
+            Assert.Equal(6, days.Total(Metric.Interstitials));
+            Assert.Equal(10, days.Total(Metric.SkippedTooFewWins));
             Assert.Equal(0, days.Total(Metric.SkippedTooSoon));
-            Assert.Equal(12, days.Total(Metric.SkippedInterstitialDayLimit));
+            Assert.Equal(14, days.Total(Metric.SkippedInterstitialDayLimit));
         }
 
         [Fact]
         public void A_payer_buys_Remove_Ads_once_it_has_seen_its_number_of_interstitials()
         {
-            // As above, with a payer who buys Remove Ads at a shop visit once it has seen 7 interstitials: day 4 shows the
-            // first and day 5 six more, so day 6's visit buys it, and none of day 6's 30 levels shows one.
+            // As above, with a payer who buys Remove Ads at a shop visit once it has seen 6 interstitials: day 5 shows six, so
+            // day 6's visit buys it, and none of day 6's 30 levels shows one.
             ProfileResult days = OnePlayer(
                 Inputs(Campaign(400, 400, AlwaysWins), WinningGreybox, LateOnboarding,
-                    Profile(WinningGreybox, play: Habits(attempts: 30, attemptSeconds: 400), spending: Payer(removeAds: PerMille.Whole, removeAdsAfterInterstitials: 7))),
+                    Profile(WinningGreybox, play: Habits(attempts: 30, attemptSeconds: 400), spending: Payer(removeAds: PerMille.Whole, removeAdsAfterInterstitials: 6))),
                 days: 7);
 
             Assert.Equal(1, days.Total(Metric.RemoveAdsBought));
             Assert.Equal(499, days.Total(Metric.Spend));
-            Assert.Equal(7, days.Total(Metric.Interstitials));
+            Assert.Equal(6, days.Total(Metric.Interstitials));
             Assert.Equal(30, days.Total(Metric.SkippedAdsRemoved));
         }
 
         [Fact]
         public void A_payer_whose_spending_removed_ads_does_not_buy_Remove_Ads()
         {
-            // Remove Ads costs $1.99 here, the starter pack's price. Four levels a day: level 20, won on day 4, ends onboarding
-            // and shows the first interstitial. Day 5's shop visit buys the starter pack, whose $1.99 removes the ads by spend,
-            // so the payer, who would buy Remove Ads after one interstitial, has no ads left to remove.
+            // Remove Ads costs $1.99 here, the starter pack's price, and onboarding ends when level 18 is won. Four levels a
+            // day: on day 4 (levels 17-20), level 18's own win still counts as onboarding, level 19's shows the first
+            // interstitial and level 20's comes too soon after it. Day 5's shop visit buys the starter pack, whose $1.99
+            // removes the ads by spend, so the payer, who would buy Remove Ads after one interstitial, has no ads left to
+            // remove.
             EconomySettings removeAdsAtStarterPrice = Settings with
             {
+                Onboarding = new OnboardingRules(
+                    failOfferFrom: new LevelNumber(12), freeSparesFrom: new LevelNumber(5), freeSparesTo: new LevelNumber(11), freeSpares: 2,
+                    endsWhenWon: new LevelNumber(18), dailyOpensWhenWon: new LevelNumber(20)),
                 Products = new Products(Settings.Products.GoldPacks, Settings.Products.Starter, Usd(199), Settings.Products.SkinsForGold),
             };
             ProfileResult days = OnePlayer(

@@ -152,9 +152,10 @@ namespace PuzzleEconomy
     /// <summary>
     /// P10's onboarding rules as the economy meets them: the fail offer opens at level <see cref="FailOfferFrom"/>; on
     /// levels <see cref="FreeSparesFrom"/> to <see cref="FreeSparesTo"/> the first <see cref="FreeSpares"/> fails with a
-    /// near miss offer the spare free; onboarding ends when level <see cref="EndsWhenWon"/> is won (interstitials may
-    /// follow, the starter pack appears); and the Daily Lot opens when level <see cref="DailyOpensWhenWon"/> is won (the
-    /// simulator's reading: the design does not say). Build it with named arguments.
+    /// near miss offer the spare free; onboarding ends when level <see cref="EndsWhenWon"/> is won (the starter pack
+    /// appears), though that level's own win still counts as onboarding for interstitials (<see cref="StageAtTheEndOf"/>);
+    /// and the Daily Lot opens when level <see cref="DailyOpensWhenWon"/> is won (Q124, reading 3). Build it with named
+    /// arguments.
     /// </summary>
     public sealed record OnboardingRules
     {
@@ -187,6 +188,12 @@ namespace PuzzleEconomy
 
         /// <summary>Whether a fail on this level may get a free spare (while any are left).</summary>
         public bool OffersFreeSpareOn(LevelNumber level) => level >= FreeSparesFrom && level <= FreeSparesTo;
+
+        /// <summary>
+        /// The onboarding stage the interstitial rule is given at the end of a won level (Q124, reading 5): the win that
+        /// ends onboarding still ends inside it, so the first interstitial can follow the next level's win at the earliest.
+        /// </summary>
+        public OnboardingStage StageAtTheEndOf(LevelNumber won) => won > EndsWhenWon ? OnboardingStage.Completed : OnboardingStage.InProgress;
     }
 
     /// <summary>The starter pack (Q107): once per player, its gold and its own skin, at its price.</summary>

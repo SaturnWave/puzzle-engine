@@ -28,7 +28,10 @@ namespace PuzzleEconomy
     /// </summary>
     internal sealed class SimulatedPlayer
     {
-        /// <summary>At most this many fail screens and rescues in one attempt: when the last rescue fails too, the attempt ends.</summary>
+        /// <summary>
+        /// At most this many fail screens and rescues in one attempt: when the last rescue fails too, the attempt ends. This is
+        /// a limit of the model only, as the game caps no rescues within an attempt (Q123, reading 8).
+        /// </summary>
         internal const int FailRoundsPerAttempt = 3;
 
         private const int SecondsPerDay = 24 * 60 * 60;
@@ -306,7 +309,7 @@ namespace PuzzleEconomy
                 if (fail.Rescue < WinAfter(rescue).Value)
                 {
                     Tally.Add(Metric.RescuedWins);
-                    Win(level, RescuedStars(level, rescue));
+                    Win(level, RescuedStars(level, attempt.Spare));
                     return true;
                 }
             }
@@ -439,19 +442,20 @@ namespace PuzzleEconomy
         };
 
         /// <summary>
-        /// A rescued win's stars, by the brief's rule from its peak. The tray was full at the fail: as many bays in use as the
-        /// level has, PeakPar plus its slack, and the simulator counts the moves a rewind takes back, as they were played. A
-        /// spare adds a bay, which the next park fills. So a rewind's win peaks at the tray's size, and a spare's one above it.
+        /// A rescued win's stars, by the brief's rule from the peak over every move the attempt played (Q123). The tray was
+        /// full at the attempt's first fail: as many bays in use as the level has, PeakPar plus its slack, and the moves a
+        /// rewind takes back count, as they were played. A spare adds a bay, which the next park fills. So a rescued win peaks
+        /// at the tray's size, or one bay above it when the attempt has taken its spare, whichever rescue won.
         /// </summary>
-        private static int RescuedStars(LevelChances level, Rescue rescue)
+        private static int RescuedStars(LevelChances level, SpareUse spare)
         {
-            int aboveParAtTheFail = rescue switch
+            int aboveParAtThePeak = spare switch
             {
-                Rescue.Spare => level.Slack + 1,
-                Rescue.Rewind => level.Slack,
-                _ => throw new InvalidOperationException("Only a spare or a rewind rescues an attempt."),
+                SpareUse.Used => level.Slack + 1,
+                SpareUse.Unused => level.Slack,
+                _ => throw new InvalidOperationException("SpareUse is a closed set."),
             };
-            return aboveParAtTheFail switch
+            return aboveParAtThePeak switch
             {
                 0 => 3,
                 1 => 2,
@@ -479,11 +483,11 @@ namespace PuzzleEconomy
                 _lives = LifeCounter.Full(_settings.Lives);
             }
 
-            ShowInterstitialMaybe();
+            ShowInterstitialMaybe(level.Number);
         }
 
         /// <summary>Asks the shipped interstitial rule after a won campaign level (a rescued win counts as any win).</summary>
-        private void ShowInterstitialMaybe()
+        private void ShowInterstitialMaybe(LevelNumber won)
         {
             _winsSinceInterstitial++;
             var caps = new InterstitialCapState(
@@ -496,7 +500,7 @@ namespace PuzzleEconomy
                 SinceLastRewardedAd: SinceMaybe(_lastRewardedAd),
                 InterstitialsThisUtcDay: new InterstitialCount(_interstitials.On(_now.Day)),
                 RewardedAdsThisUtcDay: _settings.RewardedAdDayLimit.AsTheRuleSees(Counters.RewardedAdsOfDay.On(_now.Day)));
-            OnboardingStage onboarding = _levelsWon >= _settings.Onboarding.EndsWhenWon.Value ? OnboardingStage.Completed : OnboardingStage.InProgress;
+            OnboardingStage onboarding = _settings.Onboarding.StageAtTheEndOf(won);
             switch (Interstitials.After(new LevelEndContext(PlayMode.Campaign, new Outcome.Won(), onboarding, Entitlement(), caps)))
             {
                 case InterstitialSlot.Show:
