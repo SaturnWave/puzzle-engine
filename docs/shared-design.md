@@ -512,7 +512,7 @@ public sealed class PlayCounters
 - **Rewarded ads**, in four places in the Block game: a continue after a loss (1 ad continue per attempt); doubling a level's reward; a daily chest (1 extra chest a day); a life (+1 life, at most 3 a day).
   - **Here:** until the meta design (P14), the fail screen is the only rewarded-ad placement (Q43). Its caps are under "Caps" above (Q4).
 - **Interstitial limits:**
-  - none in the first 3 days. **Here:** the 72 hours count as T33 and Q34 say below;
+  - none in the first 3 days. **Here:** the 72 hours count as T33 and Q34 say below, and in Covered Lot as Q122 says;
   - only after a game or a level has ended (K24 sets the exact placement);
   - between two interstitials, at least 4 minutes and at least 3 completed games. **Here:** only won levels count as completed games (Q33);
   - at most 6 a day;
@@ -531,7 +531,7 @@ public sealed class PlayCounters
 - **iOS tracking (ATT):** asked only of players 18 and over, after the first finished game and the regional consent; refusing changes nothing. On Android, the advertising-id permission stays and is managed with the consent.
 - **Here (Q43):** K24's purchase side (the products and prices, its rule of no random products and no subscriptions, the 28-day pass, the under-18 purchase gate, the IAP plugin and its version, refunds of gold) is decided in production (Covered Lot P14 and P15). There, its no-random-products rule meets the 2026-11-07 "Paid random rewards: yes" below. Prices are inputs.
 
-*T33, days and anchors:* daily counters reset at 00:00 UTC (E1), and weeks start on Monday at 00:00 UTC (K9). K8's "first 3 days" are 72 hours from the moment the server created the account, and a device with no account sees no interstitials. **Here:** with no account, the 72 hours count from the app's first launch (Q34).
+*T33, days and anchors:* daily counters reset at 00:00 UTC (E1), and weeks start on Monday at 00:00 UTC (K9). K8's "first 3 days" are 72 hours from the moment the server created the account, and a device with no account sees no interstitials. **Here:** with no account, the 72 hours count from the app's first launch (Q34). In Covered Lot they count from the earlier of the account's creation and this phone's first launch; the game passes that time (Q122; see the note under the sketch below).
 
 **Interstitials and Remove Ads (both games):**
 - **Rules:** `Interstitials.After` applies K8's caps and K24's ad rules above, with the differences marked (Q33, Q43). An interstitial comes only after a won level (Q32, Q33), decided once the attempt is final. Never on the fail path (between a fail and its offer, or right after a rescue), never after a `DailyProof` or `Competitive` result (Q35), and never during onboarding: onboarding is an input, and the difficulty pass sets its range (TC7; Covered Lot P10). The fail screen keeps the rewarded ad only, so the one Black Hat moment stays a single, opted-in offer.
@@ -582,7 +582,7 @@ public static class Interstitials { public static InterstitialSlot After(LevelEn
 // continues the attempt, which is decided only when it ends, so a level won after a rescue counts as any won level.
 // Here: SinceAccountCreated is what the caller passes as the time since the first days began. In Covered Lot, with an
 // account, it is the longer of the account's age and the time since this phone's first launch, so the 72 hours count from
-// the earlier of the two (Q122, reading 2). The restart above stays T33's default, which Sealed Vials keeps.
+// the earlier of the two (Q122, reading 2). The restart above stays T33's default; Sealed Vials decides its own.
 ```
 
 **Decided by the user on 2026-11-07, second round (both games):**
