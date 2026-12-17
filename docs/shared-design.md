@@ -621,7 +621,7 @@ public static class Interstitials { public static InterstitialSlot After(LevelEn
 - Only `Campaign` allows `TakeSpare`, `Rewind` and `UseInsight`. The validator enforces this for every other `PlayMode` (K7).
 - **Daily (both games; the Proof and the Daily Lot are both `DailyProof`):**
   - It rolls over at **00:00 UTC** (E1).
-  - **Seed (one format for both games, *proposal*):** the one-level pack `daily-{game}-{yyyy-MM-dd}` (UTC date, built like a stream key), whose seed is `Seed.ForPack` of that pack id (§2).
+  - **Board (one format for both games, Q183):** records name the day's board as the one-level pack `daily-{game}-{yyyy-MM-dd}` (UTC date, built like a stream key), level `daily-{game}-{yyyy-MM-dd}-0000`, with its fingerprint (§2). The board is not built from that name: the engine and its inputs are public, so a seed from the date (`Seed.ForPack` of that pack id) would let anyone build any future day's board. Each game's server serves it from a hidden pool instead, which `gen` builds offline under a pack id drawn at random for each run and never served, and it serves each board only on its own day. On a daily level, §5's `seed` (`Seed.ForPack` of the pack id) is not the seed its board was built from.
   - Only the **first attempt** counts toward "X% solved it unaided": N = 1 counted attempt, in both games (Q9). Later retries are practice: they are logged with `proof_result.counted = false` and not counted.
   - Rule of Rows chose 1 because a rule board's answer is revealed after the first attempt; K9's block daily uses 3.
   - No interstitial follows a `DailyProof` result (Q35, §7).
