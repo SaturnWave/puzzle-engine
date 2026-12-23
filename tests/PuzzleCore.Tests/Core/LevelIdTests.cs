@@ -5,7 +5,10 @@ using Xunit;
 
 namespace PuzzleCore.Tests.Core
 {
-    /// <summary>Level ids (TC14, Q66): a pack's slot has the id "{packId}-{slot:0000}"; the record reader is unchanged.</summary>
+    /// <summary>
+    /// Level ids (TC14, Q66): a pack's slot has the id "{packId}-{slot:0000}", which gives back its slot; the record reader
+    /// is unchanged.
+    /// </summary>
     public sealed class LevelIdTests
     {
         [Theory]
@@ -35,6 +38,39 @@ namespace PuzzleCore.Tests.Core
             Assert.False(LevelId.For(default, new LevelIndex(3)).HasValue);
         }
 
+        [Theory]
+        [InlineData("campaign-jam-0024", "campaign-jam", 24)]
+        [InlineData("campaign-jam-0000", "campaign-jam", 0)]
+        [InlineData("golden-gen-12345", "golden-gen", 12345)]
+        public void A_slot_id_gives_back_its_slot_in_its_pack(string id, string pack, int slot)
+        {
+            Assert.Equal(Option.Some(new LevelIndex(slot)), Level(id).SlotIn(Pack(pack)));
+        }
+
+        [Theory]
+        [InlineData("campaign-jam-0024", "campaign")]
+        [InlineData("campaign-jam-2-0024", "campaign-jam")]
+        [InlineData("campaign-jam-00024", "campaign-jam")]
+        [InlineData("campaign-jam-x024", "campaign-jam")]
+        [InlineData("campaign-jam", "campaign-jam")]
+        [InlineData("six-by-six", "campaign-jam")]
+        public void An_id_that_is_not_one_of_the_pack_s_slot_ids_gives_no_slot(string id, string pack)
+        {
+            Assert.False(Level(id).SlotIn(Pack(pack)).HasValue);
+        }
+
+        [Fact]
+        public void No_id_is_a_slot_id_of_the_empty_default_pack_id()
+        {
+            Assert.False(Level("campaign-jam-0024").SlotIn(default).HasValue);
+        }
+
+        [Fact]
+        public void The_empty_default_id_is_no_pack_s_slot_id()
+        {
+            Assert.False(default(LevelId).SlotIn(Pack("campaign-jam")).HasValue);
+        }
+
         [Fact]
         public void The_record_reader_still_accepts_a_hand_made_level_id()
         {
@@ -46,5 +82,8 @@ namespace PuzzleCore.Tests.Core
 
         private static PackId Pack(string text) =>
             PackId.Parse(text).TryGet(out PackId pack) ? pack : throw new ArgumentException("Not a pack id: " + text, nameof(text));
+
+        private static LevelId Level(string text) =>
+            LevelId.Parse(text).TryGet(out LevelId level) ? level : throw new ArgumentException("Not a level id: " + text, nameof(text));
     }
 }

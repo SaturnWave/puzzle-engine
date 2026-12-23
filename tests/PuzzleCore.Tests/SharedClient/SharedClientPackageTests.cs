@@ -12,7 +12,7 @@ namespace PuzzleCore.Tests.SharedClient
     /// <summary>
     /// The shared client package's form (Q55, P11): the files Unity compiles are the files the engine builds and tests,
     /// each one carries the settings Unity does not give it, and its asmdefs keep the package free of UnityEngine and of
-    /// every engine DLL but PuzzleCore.
+    /// every engine DLL but PuzzleCore and PuzzleMeta (the gold and money its analytics events carry, P12 item 8).
     /// </summary>
     public sealed class SharedClientPackageTests
     {
@@ -63,7 +63,7 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Empty(Strings(root, "references"));
             Assert.Empty(Strings(root, "includePlatforms"));
             Assert.Empty(Strings(root, "defineConstraints"));
-            Assert.Equal(new[] { "PuzzleCore.dll" }, Strings(root, "precompiledReferences"));
+            Assert.Equal(new[] { "PuzzleCore.dll", "PuzzleMeta.dll" }, Strings(root, "precompiledReferences"));
         }
 
         [Fact]
@@ -88,7 +88,7 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Equal(new[] { "UNITY_INCLUDE_TESTS" }, Strings(root, "defineConstraints"));
             Assert.False(root.GetProperty("autoReferenced").GetBoolean());
             Assert.Equal(new[] { "Shared.Client", "UnityEngine.TestRunner", "UnityEditor.TestRunner" }, Strings(root, "references"));
-            Assert.Equal(new[] { "nunit.framework.dll", "PuzzleCore.dll" }, Strings(root, "precompiledReferences"));
+            Assert.Equal(new[] { "nunit.framework.dll", "PuzzleCore.dll", "PuzzleMeta.dll" }, Strings(root, "precompiledReferences"));
         }
 
         [Fact]

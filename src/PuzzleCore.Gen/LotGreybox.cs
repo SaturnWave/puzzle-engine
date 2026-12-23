@@ -140,7 +140,8 @@ namespace PuzzleCore.Gen
             return new GradedLotPack(pack, GeneratorVersion, levels);
         }
 
-        private static int FormLengthOf(int couples) => checked(GreyboxPlan.WarmUpSlots + (2 * couples));
+        /// <summary>A form's level count for this many couples: the warm-up's and two per couple.</summary>
+        internal static int FormLengthOf(int couples) => checked(GreyboxPlan.WarmUpSlots + (2 * couples));
     }
 
     /// <summary>

@@ -7,7 +7,8 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "PuzzleCore.dll"
+        "PuzzleCore.dll",
+        "PuzzleMeta.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [],

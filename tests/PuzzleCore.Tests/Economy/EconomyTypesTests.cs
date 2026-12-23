@@ -113,6 +113,16 @@ namespace PuzzleCore.Tests.Economy
         }
 
         [Fact]
+        public void The_win_that_ends_onboarding_still_ends_inside_it()
+        {
+            // Onboarding ends when level 20 is won, and that win is still judged as onboarding (Q124, reading 5).
+            OnboardingRules onboarding = Settings.Onboarding;
+
+            Assert.Equal(Enumerable.Range(1, 20), Enumerable.Range(1, 40).Where(level => onboarding.StageAtTheEndOf(new LevelNumber(level)) == OnboardingStage.InProgress));
+            Assert.Equal(OnboardingStage.Completed, onboarding.StageAtTheEndOf(new LevelNumber(21)));
+        }
+
+        [Fact]
         public void Each_player_day_and_purpose_has_its_own_stream_keyed_by_its_fixed_name()
         {
             uint First(string profile, int player, int day, EconomyPurpose purpose) => EconomyStreams.For(seed: TestSeed, profile: profile, player: player, day: day, purpose: purpose).NextUInt32();

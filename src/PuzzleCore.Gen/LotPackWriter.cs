@@ -67,13 +67,68 @@ namespace PuzzleCore.Gen
         /// built it, and each level's id, slot, fingerprint and canonical text. A pack as first built: pack version 1,
         /// nothing retired.
         /// </summary>
-        public static PackFile ContainerOf(GradedLotPack pack) => new(
+        public static PackFile ContainerOf(GradedLotPack pack) => ContainerOf(pack, LevelsOf(pack), PackVersion.First, ReadOnlyArray.Empty<PackLevel>());
+
+        /// <summary>
+        /// The next version of a released pack (Q120, Q155): the rebuilt pack's container under the same pack id, one version
+        /// above the released one, whose <see cref="PackFile.Retired"/> keeps the boards the released version had retired and
+        /// each board the update replaces or drops, so old records stay verifiable; and the map from the released version to
+        /// it, slot by slot, which the update ships beside it. Each try is seeded from the pack id, the slot and the try, and
+        /// the slots are built in order through the novelty gate (<see cref="LotPackSequence"/>, TC8), so a slot rebuilds the
+        /// same board when its plan, the generator and the levels built before it have not changed: an update that only adds
+        /// levels at the end replaces none, but a change at one slot can change the boards after it.
+        /// Refused: a released pack of another game, a rebuilt pack under another id, and a rebuilt pack whose levels are the
+        /// released ones (a version rises only when its levels change).
+        /// </summary>
+        public static PackUpdate NextVersionOf(PackFile released, GradedLotPack rebuilt)
+        {
+            if (released.Game != GameKind.Jam)
+            {
+                throw new ArgumentException("The pack writer writes Jam packs.", nameof(released));
+            }
+
+            if (rebuilt.Pack != released.Pack)
+            {
+                throw new ArgumentException("An update keeps the pack's id.", nameof(rebuilt));
+            }
+
+            ReadOnlyArray<PackLevel> levels = LevelsOf(rebuilt);
+            if (levels.SequenceEqual(released.Levels))
+            {
+                throw new ArgumentException("An update changes at least one level.", nameof(rebuilt));
+            }
+
+            var version = new PackVersion(checked(released.PackVersion.Value + 1));
+            PackFile next = ContainerOf(rebuilt, levels, version, RetiredAfter(released, levels));
+            return new PackUpdate(next, PackMap.Between(released, next));
+        }
+
+        /// <summary>
+        /// The retired boards of the version after <paramref name="released"/>: its retired boards and its levels, less every
+        /// board the next version has; in ascending slot order, the older boards of a slot first.
+        /// </summary>
+        private static ReadOnlyArray<PackLevel> RetiredAfter(PackFile released, ReadOnlyArray<PackLevel> nextLevels)
+        {
+            // Only looked up, never enumerated.
+            var live = new HashSet<PackLevel>(nextLevels);
+            return ReadOnlyArray.CopyOf(released.Retired.Concat(released.Levels)
+                .Where(level => !live.Contains(level))
+                .OrderBy(level => level.Slot.Value));
+        }
+
+        private static ReadOnlyArray<PackLevel> LevelsOf(GradedLotPack pack) =>
+            ReadOnlyArray.CopyOf(pack.Levels.Select(lot => new PackLevel(lot.Id, lot.Slot, lot.Fingerprint, LotText.Write(lot.Built.Level))));
+
+        private static PackFile ContainerOf(GradedLotPack pack, ReadOnlyArray<PackLevel> levels, PackVersion version, ReadOnlyArray<PackLevel> retired) => new(
             GameKind.Jam,
             pack.Pack,
-            PackVersion.First,
+            version,
             LotText.RulesVersion,
             pack.GeneratorVersion,
-            levels: ReadOnlyArray.CopyOf(pack.Levels.Select(lot => new PackLevel(lot.Id, lot.Slot, lot.Fingerprint, LotText.Write(lot.Built.Level)))),
-            retired: ReadOnlyArray.Empty<PackLevel>());
+            levels: levels,
+            retired: retired);
     }
+
+    /// <summary>The next version of a released pack and the map that carries each player's progress to it (Q120).</summary>
+    public sealed record PackUpdate(PackFile Pack, PackMap Map);
 }

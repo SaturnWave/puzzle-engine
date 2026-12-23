@@ -33,6 +33,20 @@ namespace PuzzleCore.Gen
             }
         }
 
+        /// <summary>
+        /// Every simulated level's text as {levelId}.pc-lot, whether Planner3 failed it or not (UTF-8 without a byte-order
+        /// mark). sim's greybox route writes them beside its reports, so the bands command can check that the reports are of
+        /// the forms' boards (<see cref="GreyboxFormFiles.PlayedTexts"/>).
+        /// </summary>
+        public static void WriteLevelTexts(SimPack pack, string directory)
+        {
+            Directory.CreateDirectory(directory);
+            foreach (SimSlot.Simulated level in pack.Simulated)
+            {
+                WriteText(directory, LotPackFiles.LevelFileName(level.Id), LotText.Write(level.Built.Level));
+            }
+        }
+
         public static string SimFileName(PackId pack) => pack.Value + ".sim.csv";
 
         public static string FailsFileName(PackId pack) => pack.Value + ".sim-fails.csv";

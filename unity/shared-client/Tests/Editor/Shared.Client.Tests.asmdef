@@ -14,7 +14,8 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
-        "PuzzleCore.dll"
+        "PuzzleCore.dll",
+        "PuzzleMeta.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

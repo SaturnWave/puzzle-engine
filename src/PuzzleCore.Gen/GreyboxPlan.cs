@@ -98,6 +98,12 @@ namespace PuzzleCore.Gen
         /// <summary>The plan's slot count: the warm-up's and every couple's.</summary>
         public int Length => Couples[Couples.Count - 1].Last.Value + 1;
 
+        /// <summary>
+        /// The level count of each form the plan's build makes (<see cref="GreyboxBuild.FormLength"/>): the warm-up's and
+        /// two per couple. Known before the build, so a command can refuse a count past it before any bot plays.
+        /// </summary>
+        public int FormLength => GreyboxBuild.FormLengthOf(Couples.Count);
+
         public static GreyboxPlanResult Of(LotContentPlan plan)
         {
             if (!plan.Length.HasValue)
