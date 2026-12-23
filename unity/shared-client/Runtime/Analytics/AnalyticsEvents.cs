@@ -192,7 +192,7 @@ namespace SharedClient.Analytics
         /// <summary>
         /// A rewarded ad paid out: its grant, and the ad caps with this ad counted: the first game's state, which is over
         /// (K24 offers no rewarded ad before), and the ads of the attempt, the game session and the UTC day, each at least
-        /// this one.
+        /// this one. A life is granted outside any attempt, so its caps have no ad of one.
         /// </summary>
         public static AnalyticsEvent AdRewarded(UtcInstant at, AdGrant grant, RewardedAdCapState caps)
         {
@@ -206,7 +206,8 @@ namespace SharedClient.Analytics
                 throw new ArgumentException("No rewarded ad is offered in the player's first game (K24).", nameof(caps));
             }
 
-            if (caps.ThisAttempt.Value < 1 || caps.ThisSession.Value < 1 || caps.ThisUtcDay.Value < 1)
+            bool attemptAgrees = grant == AdGrant.Life ? caps.ThisAttempt.Value == 0 : caps.ThisAttempt.Value >= 1;
+            if (!attemptAgrees || caps.ThisSession.Value < 1 || caps.ThisUtcDay.Value < 1)
             {
                 throw new ArgumentException("The ad caps come with this ad counted.", nameof(caps));
             }

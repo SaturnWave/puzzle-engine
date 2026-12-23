@@ -49,11 +49,12 @@ namespace SharedClient.Analytics
         Skin,
     }
 
-    /// <summary>What a rewarded ad granted: the spare, or a rewind. Closed set.</summary>
+    /// <summary>What a rewarded ad granted: the spare or a rewind, to the attempt it was watched in, or a life, which belongs to no attempt. Closed set.</summary>
     public enum AdGrant
     {
         Spare,
         Rewind,
+        Life,
     }
 
     /// <summary>Whether the level's Insight was used in the attempt: at most once per level (§5), so the count is 0 or 1. Closed set.</summary>

@@ -282,6 +282,18 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         [Fact]
+        public void An_ad_that_gave_a_life_counts_for_the_session_and_the_day_and_for_no_attempt()
+        {
+            Assert.Equal(
+                """{"ads_this_attempt":0,"ads_this_session":2,"ads_this_utc_day":3,"client_time_s":1796000000,"event":"ad_rewarded","first_game":"completed","grant":"life"}""",
+                Text(AnalyticsEvents.AdRewarded(At, AdGrant.Life, Caps(FirstGame.Completed, 0, 2, 3))));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Life, Caps(FirstGame.Completed, 1, 2, 3)));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Life, Caps(FirstGame.Completed, 0, 0, 3)));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Life, Caps(FirstGame.Completed, 0, 2, 0)));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Life, Caps(FirstGame.InProgress, 0, 2, 3)));
+        }
+
+        [Fact]
         public void A_rewarded_ad_comes_after_the_first_game_with_itself_counted()
         {
             Assert.Throws<ArgumentException>(() => AnalyticsEvents.AdRewarded(At, AdGrant.Spare, Caps(FirstGame.InProgress, 1, 1, 1)));

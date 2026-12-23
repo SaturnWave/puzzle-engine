@@ -169,6 +169,7 @@ namespace SharedClient.Analytics
         {
             AdGrant.Spare => "spare",
             AdGrant.Rewind => "rewind",
+            AdGrant.Life => "life",
             _ => throw new ArgumentOutOfRangeException(nameof(grant), grant, "Unknown ad grant."),
         };
 
