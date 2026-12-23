@@ -428,7 +428,7 @@ Both games log the same events from the greybox onward, with `game` = `sort` or 
 | `self_blame` | answer to the fail survey: `my_mistake` / `unfair` / `didnt_know`, plus survey_rate |
 | `pencil_marks`, `insight_used` | count per level. Insight is earned only, ≤ 1 per level |
 | `proof_result`, `share_card_tap` | solved, attempts, counted (true for the first attempt only: N = 1, §8), time_ms |
-| `gold_change` | source (`win`/`daily`/`spare`/`rewind`/`purchase`/`test_grant`), amount (signed), balance |
+| `gold_change` | source (`win`/`daily`/`spare`/`rewind`/`purchase`/`test_grant`/`skin`), amount (signed), balance |
 | `iap_purchase`, `ad_rewarded`, `session_start`, `session_end` | The ad event carries the cap state and the grant (`spare`/`rewind`). `session_end` carries gold earned and spent |
 | `interstitial_shown`, `remove_ads_purchased` | The interstitial event carries mode, level_id and the K8 and K24 cap state. `remove_ads_purchased` carries the price (currency + minor units) |
 

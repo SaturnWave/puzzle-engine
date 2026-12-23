@@ -44,7 +44,7 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Equal(new[] { "winnable", "not_winnable", "unknown" }, Enum.GetValues<RewindReach>().Select(EventWords.Of));
             Assert.Equal(new[] { "no_legal_move", "slots_full" }, Enum.GetValues<FailKind>().Select(EventWords.Of));
             Assert.Equal(new[] { "my_mistake", "unfair", "didnt_know" }, Enum.GetValues<SelfBlameAnswer>().Select(EventWords.Of));
-            Assert.Equal(new[] { "win", "daily", "spare", "rewind", "purchase", "test_grant" }, Enum.GetValues<GoldSource>().Select(EventWords.Of));
+            Assert.Equal(new[] { "win", "daily", "spare", "rewind", "purchase", "test_grant", "skin" }, Enum.GetValues<GoldSource>().Select(EventWords.Of));
             Assert.Equal(new[] { "spare", "rewind" }, Enum.GetValues<AdGrant>().Select(EventWords.Of));
             Assert.Equal(new[] { "in_progress", "completed" }, Enum.GetValues<FirstGame>().Select(EventWords.Of));
             Assert.Equal(new[] { "spare_vial", "rewind", "ad_spare", "ad_rewind" }, Enum.GetValues<PaidOption>().Select(option => EventWords.Of(option, GameKind.Sort)));

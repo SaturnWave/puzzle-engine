@@ -261,6 +261,7 @@ namespace PuzzleCore.Tests.SharedClient
         [InlineData(GoldSource.TestGrant, "test_grant", 50)]
         [InlineData(GoldSource.Spare, "spare", -50)]
         [InlineData(GoldSource.Rewind, "rewind", -50)]
+        [InlineData(GoldSource.Skin, "skin", -50)]
         public void A_gold_change_is_signed_by_its_source(GoldSource source, string word, int amount)
         {
             string amountText = amount.ToString(CultureInfo.InvariantCulture);

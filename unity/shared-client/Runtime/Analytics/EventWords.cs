@@ -161,6 +161,7 @@ namespace SharedClient.Analytics
             GoldSource.Rewind => "rewind",
             GoldSource.Purchase => "purchase",
             GoldSource.TestGrant => "test_grant",
+            GoldSource.Skin => "skin",
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Unknown gold source."),
         };
 

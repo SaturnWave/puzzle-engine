@@ -35,8 +35,8 @@ namespace SharedClient.Analytics
     }
 
     /// <summary>
-    /// Where gold came from or went: the schema's gold_change source. Win, Daily, Purchase and TestGrant add gold; Spare and
-    /// Rewind spend it, so the change's sign follows from its source. Closed set.
+    /// Where gold came from or went: the schema's gold_change source. Win, Daily, Purchase and TestGrant add gold; Spare,
+    /// Rewind and Skin, a skin got in the shop, spend it, so the change's sign follows from its source. Closed set.
     /// </summary>
     public enum GoldSource
     {
@@ -46,6 +46,7 @@ namespace SharedClient.Analytics
         Rewind,
         Purchase,
         TestGrant,
+        Skin,
     }
 
     /// <summary>What a rewarded ad granted: the spare, or a rewind. Closed set.</summary>

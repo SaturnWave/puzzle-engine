@@ -317,6 +317,7 @@ namespace SharedClient.Analytics
             GoldSource.TestGrant => amount.Value,
             GoldSource.Spare => -(long)amount.Value,
             GoldSource.Rewind => -(long)amount.Value,
+            GoldSource.Skin => -(long)amount.Value,
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Unknown gold source."),
         };
 
