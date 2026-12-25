@@ -12,7 +12,8 @@ namespace PuzzleCore.Tests.SharedClient
     /// <summary>
     /// The shared client package's form (Q55, P11): the files Unity compiles are the files the engine builds and tests,
     /// each one carries the settings Unity does not give it, and its asmdefs keep the package free of UnityEngine and of
-    /// every engine DLL but PuzzleCore and PuzzleMeta (the gold and money its analytics events carry, P12 item 8).
+    /// every engine DLL but PuzzleCore, PuzzleMeta (the gold and money its analytics events carry, P12 item 8) and
+    /// PuzzleClient (the interstitials' cap state, P15 item 7).
     /// </summary>
     public sealed class SharedClientPackageTests
     {
@@ -63,7 +64,7 @@ namespace PuzzleCore.Tests.SharedClient
             Assert.Empty(Strings(root, "references"));
             Assert.Empty(Strings(root, "includePlatforms"));
             Assert.Empty(Strings(root, "defineConstraints"));
-            Assert.Equal(new[] { "PuzzleCore.dll", "PuzzleMeta.dll" }, Strings(root, "precompiledReferences"));
+            Assert.Equal(new[] { "PuzzleClient.dll", "PuzzleCore.dll", "PuzzleMeta.dll" }, Strings(root, "precompiledReferences"));
         }
 
         [Fact]

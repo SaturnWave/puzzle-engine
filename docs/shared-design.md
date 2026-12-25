@@ -43,7 +43,7 @@ puzzle-engine/                         (engine repo, shared by both games)
   unity/shared-client/                      the shared client package (com.saturnwave.shared-client; assembly
                                             Shared.Client, namespace SharedClient): the game-session and day counters
                                             (P11); the offer-screen logic, analytics adapter, input and UI kit join it
-                                            -> PuzzleCore (PuzzleMeta and PuzzleClient once it needs them)
+                                            -> PuzzleCore, PuzzleMeta and PuzzleClient
 covered-lot/                           (Covered Lot's game repo, with its own Unity project)
   Assets/Generated/PuzzleCore/         DLLs staged by sync-engine.sh (precompiled refs)
   Assets/Generated/Resources/Levels/   the pack's level texts, its presentation file and the Example, staged by sync-engine.sh
@@ -429,8 +429,9 @@ Both games log the same events from the greybox onward, with `game` = `sort` or 
 | `pencil_marks`, `insight_used` | count per level. Insight is earned only, ≤ 1 per level |
 | `proof_result`, `share_card_tap` | solved, attempts, counted (true for the first attempt only: N = 1, §8), time_ms |
 | `gold_change` | source (`win`/`daily`/`spare`/`rewind`/`purchase`/`test_grant`/`skin`), amount (signed), balance |
-| `iap_purchase`, `ad_rewarded`, `session_start`, `session_end` | The ad event carries the cap state and the grant (`spare`/`rewind`/`life`). `session_end` carries gold earned and spent |
+| `iap_purchase`, `ad_rewarded`, `session_start`, `session_end` | The purchase event carries the product and its price (currency + minor units). The ad event carries the cap state and the grant (`spare`/`rewind`/`life`). `session_end` carries gold earned and spent |
 | `interstitial_shown`, `remove_ads_purchased` | The interstitial event carries mode, level_id and the K8 and K24 cap state. `remove_ads_purchased` carries the price (currency + minor units) |
+| `game_error` | error_type, stack_hash, build: an exception that nothing caught (Q113). Never its message |
 
 **The events as the shared client package writes them** (its analytics adapter, `SharedClient.Analytics`; Covered Lot P12 item 8, Q91). Each event is one flat JSON object: its name under `event`, the phone's clock under `client_time_s` (whole seconds since 1970-01-01 UTC), then its fields. Words are lower case with underscores, from `EventWords` only; the deduction rung keeps its contract name (`D1` to `D3`), as the presentation files write it. A field that does not apply is left out, never null. As written:
 - `level_start`: `seed` is the level's pack seed (`Seed.ForPack`) as a decimal string; `plan_grade` is an object (`par`, `dead_end_permille`, `spare_need`, `min_free_capacity`, and `peak_par` on Jam); `deduction_grade` (`rung`, `steps`) only on a `think` level, never a plain one.
@@ -439,6 +440,9 @@ Both games log the same events from the greybox onward, with `game` = `sort` or 
 - `offer_shown` and `offer_result`: one event per paid option; `price` and `real_money_label` (`USD 50`, or `gold_not_sold`) only on gold options; `offers_shown_this_session` counts this screen, so it is at least 1; `accepted` and, on a rewind taken, `rewind_moves` only on `offer_result`.
 - `self_blame`: `answer` and `survey_rate`, in per mille of fails (1000 is every fail). `pencil_marks` and `insight_used`: `count` (0 or 1 for Insight).
 - `gold_change`: `amount` is negative for `spare`, `rewind` and `skin`; `balance` is after the change. `ad_rewarded`: `grant`, `first_game` (always `completed`: K24 offers no ad before), and `ads_this_attempt`, `ads_this_session` and `ads_this_utc_day` with this ad counted, so each at least 1. A `life` (§7) is granted outside any attempt, so its `ads_this_attempt` is 0. `session_end`: `gold_earned`, `gold_spent`.
+- `iap_purchase`: `product`, the id at the store, and `real_money_price`, the product's base price (`USD 199`), never what the player paid in their own currency. `remove_ads_purchased`: `real_money_price`, beside the purchase's own event.
+- `interstitial_shown`: `mode`, `level_id`, `interstitials_this_utc_day` with this one counted, `rewarded_ads_this_utc_day` and, unless it is the player's first, `seconds_since_last` and `won_levels_since_last`. The cap state's other times are left out: when one shows, each is past its limit.
+- `game_error`: `error_type` is the exception's type by name, `stack_hash` the lower-case hex SHA-256 of its stack trace, `build` the envelope's.
 
 The outbox keeps the events with each attempt's record (the exact `RecordJson` text), one batch per game session, and sends each batch whole as an envelope (format `puzzle-play-data` 1: game, build, tester, notice, consent time, session, opening second, whether the session ended, the batch's change count, the events and records dropped, events, records) through a sink the game picks: one write at a time, at most a daily cap of writes, each counted as it starts.
 

@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Globalization;
+using PuzzleCore;
 
 namespace SharedClient.Analytics
 {
@@ -62,6 +63,39 @@ namespace SharedClient.Analytics
     {
         NotUsed,
         Used,
+    }
+
+    /// <summary>
+    /// The type of an exception, by its name, for example "NullReferenceException": 1 to 64 of A-Z, a-z, 0-9, '.', '_', '+' and
+    /// '`'. An exception's message, which may hold anything, is no such name as soon as it has a space.
+    /// </summary>
+    public readonly struct ErrorType : IEquatable<ErrorType>
+    {
+        private const string Marks = "._+`";
+
+        private readonly string? _text;
+
+        private ErrorType(string text) => _text = text;
+
+        public string Text => _text ?? string.Empty;
+
+        /// <summary>Whether this is default(ErrorType), which names no type.</summary>
+        public bool IsDefault => _text is null;
+
+        public static Option<ErrorType> Parse(string text) =>
+            Labels.IsWellFormed(text, Marks) ? Option.Some(new ErrorType(text)) : Option.None<ErrorType>();
+
+        public bool Equals(ErrorType other) => string.Equals(_text, other._text, StringComparison.Ordinal);
+
+        public override bool Equals(object? obj) => obj is ErrorType other && Equals(other);
+
+        public override int GetHashCode() => Labels.HashOf(Text);
+
+        public override string ToString() => Text;
+
+        public static bool operator ==(ErrorType left, ErrorType right) => left.Equals(right);
+
+        public static bool operator !=(ErrorType left, ErrorType right) => !left.Equals(right);
     }
 
     /// <summary>Which attempt at a level this is: 1 for the first, counted per level (the schema's attempt_index). Never below 1.</summary>

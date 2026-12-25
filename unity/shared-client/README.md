@@ -19,13 +19,13 @@ adapter (P12 item 8, Q91) in `Runtime/Analytics`, namespace `SharedClient.Analyt
   package holds none.
 
 The package never reads a clock and starts nothing: the game passes each moment, and creates the outbox only once the
-player has agreed to send their play data. The interstitial counts join it with the ads SDK, and the offer-screen logic,
-input and the UI kit as the games build them, by small additions.
+player has agreed to send their play data. The offer-screen logic, input and the UI kit join it as the games build them, by
+small additions.
 
 - `Runtime/` is the package's code: assembly `Shared.Client`, namespace `SharedClient` (a namespace part named
   `Shared` is a Visual Basic keyword, which the engine's analyzers refuse: CA1716). It references no UnityEngine
-  (`noEngineReferences`) and only `PuzzleCore.dll` and `PuzzleMeta.dll` (the gold and money the events carry) among the
-  engine's DLLs, which each game stages into its project.
+  (`noEngineReferences`) and only `PuzzleCore.dll`, `PuzzleMeta.dll` (the gold and money the events carry) and
+  `PuzzleClient.dll` (the interstitials' cap state) among the engine's DLLs, which each game stages into its project.
 - `Tests/Editor/` holds the package's own tests, `Shared.Client.Tests`, which each game's Unity checks run in EditMode,
   once under tr-TR and once under sv-SE (`PUZZLE_TEST_CULTURE`). They fail when the variable names neither, and their
   culture guard (`CultureGuardTests`) has the two tests, and writes the line, that the games' report checks look for.

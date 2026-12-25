@@ -32,6 +32,10 @@ namespace SharedClient.Analytics
             EventName.InsightUsed => "insight_used",
             EventName.GoldChange => "gold_change",
             EventName.AdRewarded => "ad_rewarded",
+            EventName.IapPurchase => "iap_purchase",
+            EventName.InterstitialShown => "interstitial_shown",
+            EventName.RemoveAdsPurchased => "remove_ads_purchased",
+            EventName.GameError => "game_error",
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown analytics event."),
         };
 
@@ -180,14 +184,13 @@ namespace SharedClient.Analytics
             _ => throw new ArgumentOutOfRangeException(nameof(firstGame), firstGame, "Unknown first-game state."),
         };
 
-        /// <summary>
-        /// The schema's real_money_label: the currency's ISO 4217 code and the amount in minor units, as "USD 50", or
-        /// gold_not_sold when the storefront sells no gold.
-        /// </summary>
+        /// <summary>An amount of money: its currency's ISO 4217 code and the amount in minor units, as "USD 50".</summary>
+        public static string Of(Money money) => string.Concat(money.Currency.Iso4217, " ", money.MinorUnits.ToString(CultureInfo.InvariantCulture));
+
+        /// <summary>The schema's real_money_label: the amount of money, as "USD 50", or gold_not_sold when the storefront sells no gold.</summary>
         public static string Of(RealMoneyLabel label) => label switch
         {
-            RealMoneyLabel.Shown shown => string.Concat(
-                shown.Equivalent.Currency.Iso4217, " ", shown.Equivalent.MinorUnits.ToString(CultureInfo.InvariantCulture)),
+            RealMoneyLabel.Shown shown => Of(shown.Equivalent),
             RealMoneyLabel.GoldNotSold => "gold_not_sold",
             _ => throw new ArgumentOutOfRangeException(nameof(label), label, "Unknown real-money label: the family is closed."),
         };

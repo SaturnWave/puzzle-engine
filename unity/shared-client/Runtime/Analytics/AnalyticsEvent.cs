@@ -6,8 +6,7 @@ namespace SharedClient.Analytics
 {
     /// <summary>
     /// The events of the shared analytics schema (shared-design.md §5) that the package builds. New events are added at the
-    /// end. Not built yet: proof_result, share_card_tap, iap_purchase, interstitial_shown and remove_ads_purchased, which
-    /// come with the features that log them. Closed set.
+    /// end. Not built yet: proof_result and share_card_tap, which come with the features that log them. Closed set.
     /// </summary>
     public enum EventName
     {
@@ -24,6 +23,10 @@ namespace SharedClient.Analytics
         InsightUsed,
         GoldChange,
         AdRewarded,
+        IapPurchase,
+        InterstitialShown,
+        RemoveAdsPurchased,
+        GameError,
     }
 
     /// <summary>

@@ -1,6 +1,8 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using PuzzleClient;
 using PuzzleCore;
 using PuzzleCore.Json;
 using PuzzleCore.Play;
@@ -222,6 +224,68 @@ namespace SharedClient.Analytics
                 Whole("ads_this_utc_day", caps.ThisUtcDay.Value));
         }
 
+        /// <summary>
+        /// The player paid for a product of the store's: its id there, and its base price, from which the store makes the one of
+        /// each country. What the player paid in their own currency is not said.
+        /// </summary>
+        public static AnalyticsEvent IapPurchase(UtcInstant at, ProductId product, Money basePrice)
+        {
+            if (product == default)
+            {
+                throw new ArgumentException("A purchase names its product.", nameof(product));
+            }
+
+            return Build(EventName.IapPurchase, at, Text("product", product.Value), Text("real_money_price", PriceText(basePrice)));
+        }
+
+        /// <summary>The player paid for Remove Ads, at this base price. The event stands beside the purchase's own.</summary>
+        public static AnalyticsEvent RemoveAdsPurchased(UtcInstant at, Money basePrice) =>
+            Build(EventName.RemoveAdsPurchased, at, Text("real_money_price", PriceText(basePrice)));
+
+        /// <summary>
+        /// An interstitial covered the game after a level: the level, its mode, and how often such ads come. That is the UTC
+        /// day's interstitials with this one counted, the rewarded ads watched that day and, unless this one is the player's
+        /// first, the seconds and the won levels since the one before. The other times of the cap state are left out: when an
+        /// interstitial shows, each of them is past its limit.
+        /// </summary>
+        /// <param name="caps">The cap state that the rules let this one through with (<see cref="Interstitials.After"/>), so without it.</param>
+        public static AnalyticsEvent InterstitialShown(UtcInstant at, PlayMode mode, LevelId level, InterstitialCapState caps)
+        {
+            if (level == default)
+            {
+                throw new ArgumentException("An interstitial names the level it follows.", nameof(level));
+            }
+
+            var fields = new List<JsonMember>
+            {
+                Text("mode", EventWords.Of(mode)),
+                Text("level_id", level.Value),
+                Whole("interstitials_this_utc_day", caps.InterstitialsThisUtcDay.Value + 1L),
+                Whole("rewarded_ads_this_utc_day", caps.RewardedAdsThisUtcDay.Value),
+            };
+            if (caps.LastInterstitial.TryGet(out SinceLastInterstitial? last))
+            {
+                fields.Add(Whole("seconds_since_last", last.Elapsed.Seconds));
+                fields.Add(Whole("won_levels_since_last", last.WonLevels.Value));
+            }
+
+            return Build(EventName.InterstitialShown, at, fields);
+        }
+
+        /// <summary>
+        /// The game met an exception that nothing caught: its type, the build, and a hash of the stack trace, by which two of the
+        /// same are known. Neither the trace nor the message is in the event: a message may hold anything.
+        /// </summary>
+        public static AnalyticsEvent GameError(UtcInstant at, ErrorType type, string stackTrace, BuildName build)
+        {
+            if (type.IsDefault || build.IsDefault)
+            {
+                throw new ArgumentException("An error names its type and its build; a default value names none.");
+            }
+
+            return Build(EventName.GameError, at, Text("error_type", type.Text), Text("stack_hash", HashOf(stackTrace)), Text("build", build.Text));
+        }
+
         private static List<JsonMember> OfferFields(GameKind game, PaidOption option, Option<GoldPrice> price, Gold balance, OfferCount screensThisSession)
         {
             if (screensThisSession.Value < 1)
@@ -277,6 +341,13 @@ namespace SharedClient.Analytics
             FailCause.Deduction deduction => Option.Some(deduction.LosingMoveBack),
             _ => Option.None<MoveCount>(),
         };
+
+        private static string PriceText(Money price) =>
+            price == default ? throw new ArgumentException("A price is in a named currency.", nameof(price)) : EventWords.Of(price);
+
+        /// <summary>The lower-case hex SHA-256 of the trace, but for halves of surrogate pairs, which no JSON text may hold alone.</summary>
+        private static string HashOf(string stackTrace) =>
+            JsonWriter.Fingerprint(new JsonString(new string(stackTrace.Where(character => !char.IsSurrogate(character)).ToArray())));
 
         private static bool IsForGold(PaidOption option) => option switch
         {

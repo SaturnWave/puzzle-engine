@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using PuzzleClient;
 using PuzzleCore.Jam;
 using PuzzleCore.Json;
 using PuzzleCore.Play;
@@ -304,6 +305,72 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         [Fact]
+        public void A_purchase_names_its_product_and_its_base_price_and_one_of_remove_ads_has_an_event_of_its_own_beside_it()
+        {
+            var price = new Money(new CurrencyCode("USD"), 499);
+
+            Assert.Equal(
+                """{"client_time_s":1796000000,"event":"iap_purchase","product":"remove_ads","real_money_price":"USD 499"}""",
+                Text(AnalyticsEvents.IapPurchase(At, new ProductId("remove_ads"), price)));
+            Assert.Equal(
+                """{"client_time_s":1796000000,"event":"remove_ads_purchased","real_money_price":"USD 499"}""",
+                Text(AnalyticsEvents.RemoveAdsPurchased(At, price)));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.IapPurchase(At, default, price));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.IapPurchase(At, new ProductId("remove_ads"), default));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.RemoveAdsPurchased(At, default));
+        }
+
+        [Fact]
+        public void The_first_interstitial_says_which_level_it_followed_and_counts_itself_for_the_day()
+        {
+            LevelId level = Level("campaign-jam", "campaign-jam-0024").Level;
+
+            Assert.Equal(
+                """{"client_time_s":1796000000,"event":"interstitial_shown","interstitials_this_utc_day":1,"level_id":"campaign-jam-0024","mode":"campaign","rewarded_ads_this_utc_day":2}""",
+                Text(AnalyticsEvents.InterstitialShown(At, PlayMode.Campaign, level, CapsOfAnInterstitial(today: 0, Option.None<SinceLastInterstitial>()))));
+            Assert.Throws<ArgumentException>(() =>
+                AnalyticsEvents.InterstitialShown(At, PlayMode.Campaign, default, CapsOfAnInterstitial(today: 0, Option.None<SinceLastInterstitial>())));
+        }
+
+        [Fact]
+        public void A_later_interstitial_says_how_long_ago_the_one_before_was_and_nothing_of_the_other_times()
+        {
+            LevelId level = Level("campaign-jam", "campaign-jam-0024").Level;
+            var last = new SinceLastInterstitial(new Duration(301), new WonLevelCount(4));
+
+            Assert.Equal(
+                """{"client_time_s":1796000000,"event":"interstitial_shown","interstitials_this_utc_day":3,"level_id":"campaign-jam-0024","mode":"campaign","rewarded_ads_this_utc_day":2,"seconds_since_last":301,"won_levels_since_last":4}""",
+                Text(AnalyticsEvents.InterstitialShown(At, PlayMode.Campaign, level, CapsOfAnInterstitial(today: 2, Option.Some(last)))));
+        }
+
+        [Fact]
+        public void An_error_says_its_type_its_build_and_a_hash_that_the_same_trace_has_again()
+        {
+            BuildName build = Parsed(BuildName.Parse("1.0.0-da93f55"));
+            ErrorType type = Parsed(ErrorType.Parse("NullReferenceException"));
+            string hash = JsonWriter.Fingerprint(new JsonString("Lot.Draw ()\nLot.Update ()"));
+
+            Assert.Equal(
+                $$"""{"build":"1.0.0-da93f55","client_time_s":1796000000,"error_type":"NullReferenceException","event":"game_error","stack_hash":"{{hash}}"}""",
+                Text(AnalyticsEvents.GameError(At, type, "Lot.Draw ()\nLot.Update ()", build)));
+            Assert.NotEqual(Text(AnalyticsEvents.GameError(At, type, "Lot.Draw ()", build)), Text(AnalyticsEvents.GameError(At, type, "Lot.Update ()", build)));
+            Assert.Contains(hash, Text(AnalyticsEvents.GameError(At, type, "Lot.Draw ()\n\ud83dLot.Update ()", build)), StringComparison.Ordinal);
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.GameError(At, default, "Lot.Draw ()", build));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.GameError(At, type, "Lot.Draw ()", default));
+        }
+
+        [Theory]
+        [InlineData("NullReferenceException", true)]
+        [InlineData("CoveredLot.Core.Faults`1+Inner_2", true)]
+        [InlineData("", false)]
+        [InlineData("Object reference not set to an instance of an object", false)]
+        [InlineData("IOException: Disk full", false)]
+        public void An_error_type_is_a_name_and_never_a_message(string text, bool isOne)
+        {
+            Assert.Equal(isOne ? Option.Some(text) : Option.None<string>(), ErrorType.Parse(text).TryGet(out ErrorType type) ? Option.Some(type.Text) : Option.None<string>());
+        }
+
+        [Fact]
         public void A_value_outside_its_closed_set_is_refused()
         {
             var grade = new LevelGrade(PlanOf(peakPar: Option.None<CapacityCount>()), Option.None<DeductionGrade.Graded>(), LevelKind.Plan);
@@ -339,6 +406,11 @@ namespace PuzzleCore.Tests.SharedClient
 
         private static RewardedAdCapState Caps(FirstGame firstGame, int attempt, int session, int day) =>
             new RewardedAdCapState(FirstGame: firstGame, ThisAttempt: new AdCount(attempt), ThisSession: new AdCount(session), ThisUtcDay: new AdCount(day));
+
+        private static InterstitialCapState CapsOfAnInterstitial(int today, Option<SinceLastInterstitial> last) => new InterstitialCapState(
+            SinceAccountCreated: Option.None<Duration>(), SinceFirstLaunch: Duration.FromDays(9), LastInterstitial: last,
+            SinceLastPurchase: Option.Some(Duration.FromDays(8)), SinceLastRewardedAd: Option.Some(Duration.FromMinutes(6)),
+            InterstitialsThisUtcDay: new InterstitialCount(today), RewardedAdsThisUtcDay: new AdCount(2));
 
         private static PlanGrade PlanOf(Option<CapacityCount> peakPar) =>
             new PlanGrade(Par: new MoveCount(15), DeadEnd: new PerMille(892), SpareNeed: new CapacityCount(0), MinFreeCapacity: new CapacityCount(1), PeakPar: peakPar);

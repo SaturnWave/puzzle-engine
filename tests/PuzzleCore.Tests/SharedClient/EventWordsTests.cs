@@ -27,7 +27,8 @@ namespace PuzzleCore.Tests.SharedClient
                 new[]
                 {
                     "session_start", "session_end", "level_start", "level_end", "fail_detail", "stall", "offer_shown", "offer_result",
-                    "self_blame", "pencil_marks", "insight_used", "gold_change", "ad_rewarded",
+                    "self_blame", "pencil_marks", "insight_used", "gold_change", "ad_rewarded", "iap_purchase", "interstitial_shown",
+                    "remove_ads_purchased", "game_error",
                 },
                 Enum.GetValues<EventName>().Select(EventWords.Of));
         }

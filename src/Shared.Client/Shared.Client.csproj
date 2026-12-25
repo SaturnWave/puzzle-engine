@@ -14,6 +14,7 @@
     <Compile Include="..\..\unity\shared-client\Runtime\**\*.cs" Link="Runtime\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\PuzzleClient\PuzzleClient.csproj" />
     <ProjectReference Include="..\PuzzleCore\PuzzleCore.csproj" />
     <ProjectReference Include="..\PuzzleMeta\PuzzleMeta.csproj" />
   </ItemGroup>
