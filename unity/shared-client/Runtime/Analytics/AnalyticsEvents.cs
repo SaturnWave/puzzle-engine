@@ -5,6 +5,7 @@ using System.Linq;
 using PuzzleClient;
 using PuzzleCore;
 using PuzzleCore.Json;
+using PuzzleCore.Packs;
 using PuzzleCore.Play;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
@@ -33,16 +34,23 @@ namespace SharedClient.Analytics
             Build(EventName.SessionEnd, at, Whole("gold_earned", goldEarned.Value), Whole("gold_spent", goldSpent.Value));
 
         /// <summary>
-        /// An attempt at a level of <paramref name="game"/> started. level_id is the level's own id; seed is its pack's seed
+        /// An attempt at a level of <paramref name="game"/> started. level_id is the level's own id; pack_version is the version
+        /// of the pack that it is played from, as an update may put another board under the same id; seed is its pack's seed
         /// (<see cref="Seed.ForPack"/>), as a decimal string, since JSON numbers cannot hold every seed; plan_grade and
         /// deduction_grade are the level's grades as its presentation file gives them, deduction_grade on a Think level only,
         /// which is never a plain one.
         /// </summary>
-        public static AnalyticsEvent LevelStart(UtcInstant at, GameKind game, PlayMode mode, LevelRef level, AttemptIndex attempt, LevelSet set, LevelGrade grade)
+        public static AnalyticsEvent LevelStart(
+            UtcInstant at, GameKind game, PlayMode mode, LevelRef level, PackVersion packVersion, AttemptIndex attempt, LevelSet set, LevelGrade grade)
         {
             if (level.Pack == default || level.Level == default)
             {
                 throw new ArgumentException("An attempt's start names its level and pack.", nameof(level));
+            }
+
+            if (packVersion.Value < 1)
+            {
+                throw new ArgumentException("A pack's versions are numbered from 1.", nameof(packVersion));
             }
 
             if (attempt.Value < 1)
@@ -60,6 +68,7 @@ namespace SharedClient.Analytics
                 Text("game", EventWords.Of(game)),
                 Text("mode", EventWords.Of(mode)),
                 Text("level_id", level.Level.Value),
+                Whole("pack_version", packVersion.Value),
                 Text("seed", Seed.ForPack(level.Pack).ToString()),
                 Whole("attempt_index", attempt.Value),
                 Text("set", EventWords.Of(set)),

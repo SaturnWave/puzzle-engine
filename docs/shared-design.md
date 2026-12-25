@@ -420,7 +420,7 @@ Both games log the same events from the greybox onward, with `game` = `sort` or 
 
 | Event | Fields |
 |---|---|
-| `level_start` | game, mode, level_id, seed, attempt_index (1-based, per level), set (`clue` = sealed/covered, or `plain`), kind (`think`/`plan`), plan_grade, deduction_grade (absent on plain) |
+| `level_start` | game, mode, level_id, pack_version, seed, attempt_index (1-based, per level), set (`clue` = sealed/covered, or `plain`), kind (`think`/`plan`), plan_grade, deduction_grade (absent on plain) |
 | `level_end` | result (win/fail/abandoned), ended_by (`won`/`no_legal_move`/`slots_full`/`retry`/`concede`/`quit`; quit = left the level or the app), moves, time_ms, par_stars, spare_used, gold_earned |
 | `fail_detail` | near_miss (`yes`/`no`/`spare_unavailable`/`unknown`, by the single definition), moves_from_win, rewind_reach (`winnable`/`not_winnable`/`unknown`), fail_kind (`no_legal_move`/`slots_full`), fail_cause (`capacity`/`deduction`/`unknown`), losing_move_back (1 = the last move; absent when fail_cause is `unknown`), cleared_permille (Sort: share of layers in completed vials; Jam: share of vehicles exited; rounded down). If the bench puts the fail cause offline, `validate` adds fail_cause and losing_move_back from the records, and the phone's event may lack them |
 | `stall` | idle > 20 s with legal moves left |
@@ -434,7 +434,7 @@ Both games log the same events from the greybox onward, with `game` = `sort` or 
 | `game_error` | error_type, stack_hash, build: an exception that nothing caught (Q113). Never its message |
 
 **The events as the shared client package writes them** (its analytics adapter, `SharedClient.Analytics`; Covered Lot P12 item 8, Q91). Each event is one flat JSON object: its name under `event`, the phone's clock under `client_time_s` (whole seconds since 1970-01-01 UTC), then its fields. Words are lower case with underscores, from `EventWords` only; the deduction rung keeps its contract name (`D1` to `D3`), as the presentation files write it. A field that does not apply is left out, never null. As written:
-- `level_start`: `seed` is the level's pack seed (`Seed.ForPack`) as a decimal string; `plan_grade` is an object (`par`, `dead_end_permille`, `spare_need`, `min_free_capacity`, and `peak_par` on Jam); `deduction_grade` (`rung`, `steps`) only on a `think` level, never a plain one.
+- `level_start`: `pack_version` is the version of the level's pack, from 1. An update may put another board under the same `level_id` (§2, Q155), and the version tells the two apart. `seed` is the level's pack seed (`Seed.ForPack`) as a decimal string; `plan_grade` is an object (`par`, `dead_end_permille`, `spare_need`, `min_free_capacity`, and `peak_par` on Jam); `deduction_grade` (`rung`, `steps`) only on a `think` level, never a plain one.
 - `level_end`: `result` follows from `ended_by` (`won` is a win, `no_legal_move` and `slots_full` fails, `retry`, `concede` and `quit` abandoned); `par_stars` is 1 to 3 on a win and 0 otherwise; `spare_used` is true or false.
 - `fail_detail`: `moves_from_win` only on `yes`; `fail_cause` only when the game worked it out, and `losing_move_back` only beside `capacity` or `deduction`.
 - `offer_shown` and `offer_result`: one event per paid option; `price` and `real_money_label` (`USD 50`, or `gold_not_sold`) only on gold options; `offers_shown_this_session` counts this screen, so it is at least 1; `accepted` and, on a rewind taken, `rewind_moves` only on `offer_result`.

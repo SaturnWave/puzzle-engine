@@ -3,6 +3,7 @@ using System.Globalization;
 using PuzzleClient;
 using PuzzleCore.Jam;
 using PuzzleCore.Json;
+using PuzzleCore.Packs;
 using PuzzleCore.Play;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
@@ -35,16 +36,16 @@ namespace PuzzleCore.Tests.SharedClient
         }
 
         [Fact]
-        public void A_covered_level_start_names_the_level_its_attempt_its_pack_seed_and_both_grades()
+        public void A_covered_level_start_names_the_level_its_attempt_its_pack_s_version_and_seed_and_both_grades()
         {
             LevelRef level = Level("greybox-jam-1-a", "greybox-jam-1-a-0012");
             var grade = new LevelGrade(PlanOf(peakPar: Option.Some(new CapacityCount(4))), Option.Some(new DeductionGrade.Graded(DeductionRung.D1, new StepCount(2))), LevelKind.Think);
             string seed = Seed.ForPack(level.Pack).ToString();
 
-            AnalyticsEvent start = AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, new AttemptIndex(2), LevelSet.Clue, grade);
+            AnalyticsEvent start = AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, new PackVersion(3), new AttemptIndex(2), LevelSet.Clue, grade);
 
             Assert.Equal(
-                $$"""{"attempt_index":2,"client_time_s":1796000000,"deduction_grade":{"rung":"D1","steps":2},"event":"level_start","game":"jam","kind":"think","level_id":"greybox-jam-1-a-0012","mode":"campaign","plan_grade":{"dead_end_permille":892,"min_free_capacity":1,"par":15,"peak_par":4,"spare_need":0},"seed":"{{seed}}","set":"clue"}""",
+                $$"""{"attempt_index":2,"client_time_s":1796000000,"deduction_grade":{"rung":"D1","steps":2},"event":"level_start","game":"jam","kind":"think","level_id":"greybox-jam-1-a-0012","mode":"campaign","pack_version":3,"plan_grade":{"dead_end_permille":892,"min_free_capacity":1,"par":15,"peak_par":4,"spare_need":0},"seed":"{{seed}}","set":"clue"}""",
                 Text(start));
             Assert.Equal(EventName.LevelStart, start.Name);
             Assert.Equal(At, start.At);
@@ -57,10 +58,10 @@ namespace PuzzleCore.Tests.SharedClient
             var grade = new LevelGrade(PlanOf(peakPar: Option.None<CapacityCount>()), Option.None<DeductionGrade.Graded>(), LevelKind.Plan);
             string seed = Seed.ForPack(level.Pack).ToString();
 
-            AnalyticsEvent start = AnalyticsEvents.LevelStart(At, GameKind.Sort, PlayMode.DailyProof, level, new AttemptIndex(1), LevelSet.Plain, grade);
+            AnalyticsEvent start = AnalyticsEvents.LevelStart(At, GameKind.Sort, PlayMode.DailyProof, level, PackVersion.First, new AttemptIndex(1), LevelSet.Plain, grade);
 
             Assert.Equal(
-                $$"""{"attempt_index":1,"client_time_s":1796000000,"event":"level_start","game":"sort","kind":"plan","level_id":"campaign-sort-0003","mode":"daily_proof","plan_grade":{"dead_end_permille":892,"min_free_capacity":1,"par":15,"spare_need":0},"seed":"{{seed}}","set":"plain"}""",
+                $$"""{"attempt_index":1,"client_time_s":1796000000,"event":"level_start","game":"sort","kind":"plan","level_id":"campaign-sort-0003","mode":"daily_proof","pack_version":1,"plan_grade":{"dead_end_permille":892,"min_free_capacity":1,"par":15,"spare_need":0},"seed":"{{seed}}","set":"plain"}""",
                 Text(start));
         }
 
@@ -71,19 +72,20 @@ namespace PuzzleCore.Tests.SharedClient
             var think = new LevelGrade(PlanOf(peakPar: Option.Some(new CapacityCount(4))), Option.Some(new DeductionGrade.Graded(DeductionRung.D2, new StepCount(3))), LevelKind.Think);
             var plan = new LevelGrade(PlanOf(peakPar: Option.Some(new CapacityCount(4))), Option.None<DeductionGrade.Graded>(), LevelKind.Plan);
 
-            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, new AttemptIndex(1), LevelSet.Plain, think));
-            Assert.DoesNotContain("deduction_grade", Text(AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, new AttemptIndex(1), LevelSet.Clue, plan)), StringComparison.Ordinal);
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, PackVersion.First, new AttemptIndex(1), LevelSet.Plain, think));
+            Assert.DoesNotContain("deduction_grade", Text(AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, PackVersion.First, new AttemptIndex(1), LevelSet.Clue, plan)), StringComparison.Ordinal);
         }
 
         [Fact]
-        public void A_level_start_refuses_a_level_without_its_names_and_an_attempt_without_its_number()
+        public void A_level_start_refuses_a_level_without_its_names_and_a_pack_version_or_an_attempt_without_its_number()
         {
             var grade = new LevelGrade(PlanOf(peakPar: Option.None<CapacityCount>()), Option.None<DeductionGrade.Graded>(), LevelKind.Plan);
             LevelRef named = Level("campaign-jam", "campaign-jam-0001");
             var unnamed = new LevelRef(default, default, named.Fingerprint);
 
-            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, unnamed, new AttemptIndex(1), LevelSet.Plain, grade));
-            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, named, default, LevelSet.Plain, grade));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, unnamed, PackVersion.First, new AttemptIndex(1), LevelSet.Plain, grade));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, named, PackVersion.First, default, LevelSet.Plain, grade));
+            Assert.Throws<ArgumentException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, named, default, new AttemptIndex(1), LevelSet.Plain, grade));
             Assert.Throws<ArgumentOutOfRangeException>(() => new AttemptIndex(0));
         }
 
@@ -376,9 +378,9 @@ namespace PuzzleCore.Tests.SharedClient
             var grade = new LevelGrade(PlanOf(peakPar: Option.None<CapacityCount>()), Option.None<DeductionGrade.Graded>(), LevelKind.Plan);
             LevelRef level = Level("campaign-jam", "campaign-jam-0001");
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelStart(At, (GameKind)9, PlayMode.Campaign, level, new AttemptIndex(1), LevelSet.Plain, grade));
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, (PlayMode)9, level, new AttemptIndex(1), LevelSet.Plain, grade));
-            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, new AttemptIndex(1), (LevelSet)9, grade));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelStart(At, (GameKind)9, PlayMode.Campaign, level, PackVersion.First, new AttemptIndex(1), LevelSet.Plain, grade));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, (PlayMode)9, level, PackVersion.First, new AttemptIndex(1), LevelSet.Plain, grade));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelStart(At, GameKind.Jam, PlayMode.Campaign, level, PackVersion.First, new AttemptIndex(1), (LevelSet)9, grade));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelEnd(At, (EndedBy)9, new MoveCount(1), new ElapsedMs(1), new ParStars(0), SpareUse.Unused, new Gold(0)));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.LevelEnd(At, EndedBy.Won, new MoveCount(1), new ElapsedMs(1), new ParStars(1), (SpareUse)9, new Gold(0)));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalyticsEvents.FailDetail(At, new NearMiss.No(), (RewindReach)9, FailKind.SlotsFull, Option.None<FailCause>(), new PerMille(0)));
