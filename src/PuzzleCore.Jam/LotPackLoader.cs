@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
@@ -9,8 +10,12 @@ namespace PuzzleCore.Jam
     /// <summary>A level of Covered Lot's pack, loaded from its text.</summary>
     public sealed record PackedLot(LevelId Level, LevelIndex Slot, LotLevel Lot);
 
-    /// <summary>Covered Lot's pack with every level loaded, in slot order.</summary>
-    public sealed record LotPack(PackId Pack, ReadOnlyArray<PackedLot> Levels);
+    /// <summary>
+    /// Covered Lot's pack with every level loaded, in slot order, and every board that an update has replaced or dropped
+    /// (<see cref="PackFile.Retired"/>). Nobody is given one of those to play any more, but records of them are still judged.
+    /// Build it with named arguments: both are lists of one type.
+    /// </summary>
+    public sealed record LotPack(PackId Pack, ReadOnlyArray<PackedLot> Levels, ReadOnlyArray<PackedLot> Retired);
 
     /// <summary>Why a pack is not one this engine can play. Closed set; new problems are added at the end.</summary>
     public enum LotPackProblem
@@ -41,9 +46,9 @@ namespace PuzzleCore.Jam
     }
 
     /// <summary>
-    /// Loads a pack's levels (<see cref="PackFile"/>). The pack must be Jam's and of this engine's rules version, and
-    /// each level's text canonical pc-lot that passes <see cref="LotLoader"/>. The first problem stops the load. Retired
-    /// revisions are not loaded.
+    /// Loads a pack's levels and its retired boards (<see cref="PackFile"/>). The pack must be Jam's and of this engine's
+    /// rules version, and each text canonical pc-lot that passes <see cref="LotLoader"/>. The first problem stops the load,
+    /// with the levels before the retired boards.
     /// </summary>
     public static class LotPackLoader
     {
@@ -59,13 +64,13 @@ namespace PuzzleCore.Jam
                 return Rejected(LotPackProblem.UnsupportedRulesVersion);
             }
 
-            var levels = new List<PackedLot>();
-            foreach (PackLevel level in file.Levels)
+            var boards = new List<PackedLot>();
+            foreach (PackLevel level in file.Levels.Concat(file.Retired))
             {
                 switch (LoadText(level.Text))
                 {
                     case LevelLoad.Loaded loaded:
-                        levels.Add(new PackedLot(level.Level, level.Slot, loaded.Level));
+                        boards.Add(new PackedLot(level.Level, level.Slot, loaded.Level));
                         break;
                     case LevelLoad.Refused refused:
                         return new LotPackLoadResult.Rejected(refused.Problem, Option.Some(level.Level));
@@ -74,7 +79,10 @@ namespace PuzzleCore.Jam
                 }
             }
 
-            return new LotPackLoadResult.Loaded(new LotPack(file.Pack, ReadOnlyArray.CopyOf(levels)));
+            return new LotPackLoadResult.Loaded(new LotPack(
+                file.Pack,
+                Levels: ReadOnlyArray.CopyOf(boards.Take(file.Levels.Count)),
+                Retired: ReadOnlyArray.CopyOf(boards.Skip(file.Levels.Count))));
         }
 
         private static LevelLoad LoadText(string text)

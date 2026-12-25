@@ -108,6 +108,27 @@ namespace PuzzleCore.Tests.Validation
         }
 
         [Fact]
+        public void A_record_of_a_board_that_a_given_pack_has_replaced_since_is_judged()
+        {
+            // Pack x in its second version: where the first one had the golden board, the campaign's first level stands now.
+            PackId packId = PackId.Parse("x").Or(default);
+            PackLevel At0(string text) => new(LevelId.For(packId, new LevelIndex(0)).Or(default), new LevelIndex(0), LevelFingerprint.OfText(text), text);
+            var file = new PackFile(
+                GameKind.Jam, packId, new PackVersion(2), LotText.RulesVersion, new GeneratorVersion(1),
+                levels: ReadOnlyArray.Of(At0(LotText.Write(CommittedCampaign.Pack.Levels[0].Lot))),
+                retired: ReadOnlyArray.Of(At0(LotText.Write(SixBySixBoard()))));
+            string pack = Path.Combine(_folder, "x.pack.json");
+            File.WriteAllText(pack, PackJson.Write(file));
+            string record = Saved("replaced", Golden("six-by-six-win.pc-record.json")
+                .Replace("\"golden-jam\"", "\"x\"", StringComparison.Ordinal)
+                .Replace("\"six-by-six\"", "\"x-0000\"", StringComparison.Ordinal));
+
+            CliResult result = CliProcess.Run("validate", "--pack", pack, record);
+
+            Assert.Equal((0, record + ": Valid, won, moves 9\nvalid 1/1\n"), (result.ExitCode, result.Output));
+        }
+
+        [Fact]
         public void Two_given_packs_of_one_id_exit_2()
         {
             string pack = SavedPack("golden-gen.pack.json", LotPackWriter.Build(PackId.Parse("golden-gen").Or(default), Plans.Golden, 1));

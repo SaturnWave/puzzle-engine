@@ -77,14 +77,20 @@ namespace PuzzleCore.Gen
         /// the slots are built in order through the novelty gate (<see cref="LotPackSequence"/>, TC8), so a slot rebuilds the
         /// same board when its plan, the generator and the levels built before it have not changed: an update that only adds
         /// levels at the end replaces none, but a change at one slot can change the boards after it.
-        /// Refused: a released pack of another game, a rebuilt pack under another id, and a rebuilt pack whose levels are the
-        /// released ones (a version rises only when its levels change).
+        /// Refused: a released pack of another game or of other rules, as no map carries progress across a change of them
+        /// (Q166), a rebuilt pack under another id, and a rebuilt pack whose levels are the released ones (a version rises only
+        /// when its levels change).
         /// </summary>
         public static PackUpdate NextVersionOf(PackFile released, GradedLotPack rebuilt)
         {
             if (released.Game != GameKind.Jam)
             {
                 throw new ArgumentException("The pack writer writes Jam packs.", nameof(released));
+            }
+
+            if (released.RulesVersion != LotText.RulesVersion)
+            {
+                throw new ArgumentException("An update keeps the rules version: no map covers a change of the rules.", nameof(released));
             }
 
             if (rebuilt.Pack != released.Pack)

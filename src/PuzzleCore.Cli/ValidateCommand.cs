@@ -19,9 +19,10 @@ namespace PuzzleCore.Cli
     /// (<see cref="LotReplayValidator"/>), then says how a valid one ended and, for an end without a win, whether its final
     /// position could still be won. Records of a retry or a quit end in play, so they are replayed like any other. Levels:
     /// the golden 6×6 board, the packs given with --pack (such as one gen wrote) and the embedded campaign pack
-    /// (packs/jam), as the server's packs will be; a given pack comes before the embedded one of its id. A record of any
-    /// other level is UnknownLevel (replay takes a level file). Exit code 0 = every record valid, 1 = one refused or an
-    /// engine fault, 2 = bad arguments, a pack that cannot be used, a file that cannot be read or a malformed record.
+    /// (packs/jam), as the server's packs will be. Each pack's boards are found by their fingerprints, with those that an
+    /// update replaced, so another version of the embedded pack may be given too. A record of any other level is
+    /// UnknownLevel (replay takes a level file). Exit code 0 = every record valid, 1 = one refused or an engine fault, 2 = bad
+    /// arguments, a pack that cannot be used, a file that cannot be read or a malformed record.
     /// </summary>
     internal static class ValidateCommand
     {

@@ -10,8 +10,8 @@ using Xunit;
 namespace PuzzleCore.Tests.Jam
 {
     /// <summary>
-    /// Covered Lot's pack loader (P7): every level of a Jam pack of this rules version, from canonical pc-lot text that the
-    /// level loader takes; the first problem stops it.
+    /// Covered Lot's pack loader (P7): every level of a Jam pack of this rules version, and every board that an update of the
+    /// pack replaced, from canonical pc-lot text that the level loader takes; the first problem stops it.
     /// </summary>
     public sealed class LotPackLoaderTests
     {
@@ -25,16 +25,29 @@ namespace PuzzleCore.Tests.Jam
             Assert.Equal(HandMadeGrades.TestPack, pack.Pack);
             Assert.Equal(Written.Levels.Select(level => (level.Level, level.Slot)), pack.Levels.Select(level => (level.Level, level.Slot)));
             Assert.Equal(Written.Levels.Select(level => level.Text), pack.Levels.Select(level => LotText.Write(level.Lot)));
+            Assert.Empty(pack.Retired);
         }
 
         [Fact]
-        public void Retired_revisions_are_not_loaded()
+        public void The_boards_that_an_update_replaced_are_loaded_beside_the_levels()
         {
-            // A retired revision whose text no loader would take: the pack still loads.
-            PackLevel first = Written.Levels[0];
-            PackFile withRetired = Pack(Written.Game, Written.RulesVersion, ReadOnlyArray.CopyOf(Written.Levels), ReadOnlyArray.Of(Revised(first, "not pc-lot")));
+            // At the first slot stood what is the second level's board now.
+            PackLevel replaced = Revised(Written.Levels[0], Written.Levels[1].Text);
 
-            Assert.IsType<LotPackLoadResult.Loaded>(LotPackLoader.Load(withRetired));
+            LotPack pack = Assert.IsType<LotPackLoadResult.Loaded>(LotPackLoader.Load(Pack(Written.Game, Written.RulesVersion, Written.Levels, ReadOnlyArray.Of(replaced)))).Pack;
+
+            Assert.Equal(Written.Levels.Select(level => level.Text), pack.Levels.Select(level => LotText.Write(level.Lot)));
+            Assert.Equal(new[] { (replaced.Level, replaced.Slot, replaced.Text) }, pack.Retired.Select(board => (board.Level, board.Slot, LotText.Write(board.Lot))));
+        }
+
+        [Fact]
+        public void A_replaced_board_whose_text_the_engine_does_not_take_is_named()
+        {
+            PackLevel replaced = Revised(Written.Levels[0], "not pc-lot");
+
+            Assert.Equal(
+                new LotPackLoadResult.Rejected(LotPackProblem.UnreadableText, Option.Some(replaced.Level)),
+                LotPackLoader.Load(Pack(Written.Game, Written.RulesVersion, Written.Levels, ReadOnlyArray.Of(replaced))));
         }
 
         [Fact]

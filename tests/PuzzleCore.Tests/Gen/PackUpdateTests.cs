@@ -99,15 +99,17 @@ namespace PuzzleCore.Tests.Gen
         }
 
         [Fact]
-        public void The_writer_refuses_another_id_another_game_and_an_update_that_changes_no_level()
+        public void The_writer_refuses_another_id_another_game_other_rules_and_an_update_that_changes_no_level()
         {
             PackFile released = Released;
             PackFile sort = new(GameKind.Sort, released.Pack, released.PackVersion, released.RulesVersion, released.GeneratorVersion, released.Levels, released.Retired);
+            PackFile otherRules = new(GameKind.Jam, released.Pack, released.PackVersion, released.RulesVersion + 1, released.GeneratorVersion, released.Levels, released.Retired);
             GradedLotPack anotherId = LotPackWriter.Build(PackId.Parse("update-sample-2").Or(default), Plans.Golden, 0);
             GradedLotPack unchanged = Packs.Value.Built;
 
             Assert.Equal("rebuilt", Assert.Throws<ArgumentException>(() => LotPackWriter.NextVersionOf(released, anotherId)).ParamName);
             Assert.Equal("released", Assert.Throws<ArgumentException>(() => LotPackWriter.NextVersionOf(sort, Rebuilt)).ParamName);
+            Assert.Equal("released", Assert.Throws<ArgumentException>(() => LotPackWriter.NextVersionOf(otherRules, Rebuilt)).ParamName);
             Assert.Equal("rebuilt", Assert.Throws<ArgumentException>(() => LotPackWriter.NextVersionOf(released, unchanged)).ParamName);
             Assert.Throws<ArgumentException>(() => LotPackFiles.Write(unchanged, _folder, released));
             Assert.False(Directory.Exists(_folder));

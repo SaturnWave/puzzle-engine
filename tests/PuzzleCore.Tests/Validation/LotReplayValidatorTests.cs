@@ -106,7 +106,7 @@ namespace PuzzleCore.Tests.Validation
         }
 
         [Fact]
-        public void The_first_source_with_the_ids_gives_the_level()
+        public void Two_sources_may_have_different_boards_under_the_same_ids()
         {
             LotLevel first = SixBySixBoard();
             LotLevel second = BuiltSlot(0);
@@ -117,7 +117,8 @@ namespace PuzzleCore.Tests.Validation
                 new HandMadeLotLevels(new HandMadeLotLevel(pack, id, second)));
 
             Assert.IsType<ReplayVerdict.Valid>(validator.Validate(Write(pack, "board", first, PlayMode.Campaign)));
-            Assert.Equal(Unknown, validator.Validate(Write(pack, "board", second, PlayMode.Campaign)));
+            Assert.IsType<ReplayVerdict.Valid>(validator.Validate(Write(pack, "board", second, PlayMode.Campaign)));
+            Assert.Equal(Unknown, validator.Validate(Write(pack, "board", BuiltSlot(1), PlayMode.Campaign)));
         }
 
         [Fact]

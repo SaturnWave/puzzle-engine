@@ -25,15 +25,15 @@ namespace PuzzleCore.Tests.Validation
         public static LotLevel SixBySixBoard() =>
             Boards.Load(Assert.IsType<LotTextResult.Read>(LotText.Read(Golden("six-by-six.pc-lot"))).Definition);
 
+        /// <summary>The board as a record of it names it.</summary>
+        public static LevelRef NameOf(PackId pack, LevelId id, LotLevel board) => new(pack, id, LevelFingerprint.OfText(LotText.Write(board)));
+
         public static string Write(PackId pack, string levelId, LotLevel level, PlayMode mode, params RecordAction<Exit>[] actions) =>
             RecordJson.Write(
                 new ActionRecord<Exit>(
                     GameKind.Jam,
                     mode,
-                    new LevelRef(
-                        pack,
-                        LevelId.Parse(levelId).Or(default),
-                        LevelFingerprint.Parse(LotText.Fingerprint(level)).Or(default)),
+                    NameOf(pack, LevelId.Parse(levelId).Or(default), level),
                     LotText.RulesVersion,
                     ReadOnlyArray.CopyOf(actions)),
                 ExitJson.Instance);

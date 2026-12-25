@@ -59,12 +59,26 @@ namespace PuzzleCore.Tests.Validation
         [Fact]
         public void A_slot_the_pack_left_out_and_another_pack_s_ids_are_not_found()
         {
+            LotLevel first = CommittedCampaign.Pack.Levels[0].Lot;
             var source = new PackedLotLevels(CommittedCampaign.Pack);
 
-            Assert.All(CommittedCampaign.Rejects, reject => Assert.False(source.Find(CampaignJam, IdOf(CampaignJam, reject.Slot)).HasValue));
-            Assert.False(source.Find(CampaignJam, IdOf(CampaignJam, Plans.CampaignLength)).HasValue);
-            Assert.False(source.Find(CampaignJam, LevelId.Parse("six-by-six").Or(default)).HasValue);
-            Assert.False(source.Find(PackId.Parse("golden-gen").Or(default), IdOf(CampaignJam, 0)).HasValue);
+            Assert.All(CommittedCampaign.Rejects, reject => Assert.False(source.Find(NameOf(CampaignJam, IdOf(CampaignJam, reject.Slot), first)).HasValue));
+            Assert.False(source.Find(NameOf(CampaignJam, IdOf(CampaignJam, Plans.CampaignLength), first)).HasValue);
+            Assert.False(source.Find(NameOf(CampaignJam, LevelId.Parse("six-by-six").Or(default), first)).HasValue);
+            Assert.False(source.Find(NameOf(PackId.Parse("golden-gen").Or(default), IdOf(CampaignJam, 0), first)).HasValue);
+        }
+
+        [Fact]
+        public void A_board_that_an_update_replaced_is_found_by_its_fingerprint_beside_the_current_one()
+        {
+            PackId pack = PackId.Parse("revised-pack").Or(default);
+            LevelId id = IdOf(pack, 0);
+            LotLevel[] boards = CommittedCampaign.Pack.Levels.Take(4).Select(level => level.Lot).ToArray();
+            PackedLot At0(LotLevel board) => new(id, new LevelIndex(0), board);
+            var source = new PackedLotLevels(new LotPack(pack, Levels: ReadOnlyArray.Of(At0(boards[0])), Retired: ReadOnlyArray.Of(At0(boards[1]), At0(boards[2]))));
+
+            Assert.Equal(boards.Take(3).Select(board => Option.Some(board)), boards.Take(3).Select(board => source.Find(NameOf(pack, id, board))));
+            Assert.False(source.Find(NameOf(pack, id, boards[3])).HasValue);
         }
 
         [Fact]
@@ -72,12 +86,12 @@ namespace PuzzleCore.Tests.Validation
         {
             PackId other = PackId.Parse("other-pack").Or(default);
             PackedLot first = CommittedCampaign.Pack.Levels[0];
-            var otherPack = new LotPack(other, ReadOnlyArray.Of(first with { Level = IdOf(other, 0) }));
+            var otherPack = new LotPack(other, Levels: ReadOnlyArray.Of(first with { Level = IdOf(other, 0) }), Retired: ReadOnlyArray.Empty<PackedLot>());
             var source = new PackedLotLevels(CommittedCampaign.Pack, otherPack);
 
-            Assert.Equal(Option.Some(first.Lot), source.Find(other, IdOf(other, 0)));
-            Assert.Equal(Option.Some(first.Lot), source.Find(CampaignJam, IdOf(CampaignJam, 0)));
-            Assert.False(source.Find(other, IdOf(CampaignJam, 0)).HasValue);
+            Assert.Equal(Option.Some(first.Lot), source.Find(NameOf(other, IdOf(other, 0), first.Lot)));
+            Assert.Equal(Option.Some(first.Lot), source.Find(NameOf(CampaignJam, IdOf(CampaignJam, 0), first.Lot)));
+            Assert.False(source.Find(NameOf(other, IdOf(CampaignJam, 0), first.Lot)).HasValue);
         }
 
         [Fact]

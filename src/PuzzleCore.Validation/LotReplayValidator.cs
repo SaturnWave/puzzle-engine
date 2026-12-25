@@ -28,7 +28,7 @@ namespace PuzzleCore.Validation
             public override ReplayVerdict Verdict => new ReplayVerdict.UnsupportedVersion();
         }
 
-        /// <summary>No level for the record's pack id and level id, or its fingerprint is another.</summary>
+        /// <summary>No source has the level that the record names: none of its pack id and level id, or none of them with its fingerprint.</summary>
         public sealed record UnknownLevel : LotCheck
         {
             public override ReplayVerdict Verdict => new ReplayVerdict.UnknownLevel();
@@ -42,9 +42,9 @@ namespace PuzzleCore.Validation
     }
 
     /// <summary>
-    /// Covered Lot's replay validator (TC13): reads a pc-record, finds its level by pack id and level id, compares the
-    /// fingerprint and replays the actions through the attempt the client plays on. Replaying never solves; only a source
-    /// may, when it builds a level.
+    /// Covered Lot's replay validator (TC13): reads a pc-record, finds its level by pack id, level id and fingerprint, and
+    /// replays the actions through the attempt the client plays on. Replaying never solves; only a source may, when it builds
+    /// a level.
     /// </summary>
     public sealed class LotReplayValidator : IReplayValidator
     {
@@ -59,7 +59,7 @@ namespace PuzzleCore.Validation
 
         private readonly ReadOnlyArray<ILotLevelSource> _sources;
 
-        /// <summary>A record's level comes from the first source that has its pack id and level id.</summary>
+        /// <summary>A record's level comes from the first source that has it.</summary>
         public LotReplayValidator(params ILotLevelSource[] sources) => _sources = ReadOnlyArray.CopyOf(sources);
 
         public ReplayVerdict Validate(string recordJson) => Check(recordJson).Verdict;
@@ -99,14 +99,13 @@ namespace PuzzleCore.Validation
             return new LotCheck.Replayed(level, attempt, report);
         }
 
-        /// <summary>The level of the record's ids, from the first source that has them, if its fingerprint matches.</summary>
         private Option<LotLevel> LevelOf(LevelRef reference)
         {
             foreach (ILotLevelSource source in _sources)
             {
-                if (source.Find(reference.Pack, reference.Level).TryGet(out LotLevel? level))
+                if (source.Find(reference).TryGet(out LotLevel? level))
                 {
-                    return LotText.Fingerprint(level) == reference.Fingerprint.Hex ? Option.Some(level) : Option.None<LotLevel>();
+                    return Option.Some(level);
                 }
             }
 

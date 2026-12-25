@@ -7,6 +7,7 @@ using PuzzleCore.Packs;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 using PuzzleCore.Tests.Support;
+using PuzzleCore.Tests.Validation;
 using PuzzleCore.Validation;
 using Xunit;
 
@@ -74,8 +75,12 @@ namespace PuzzleCore.Tests.Gen
             Assert.Equal("count", Assert.Throws<ArgumentOutOfRangeException>(() => LotPackSequence.First(Pack, plan, 4)).ParamName);
             Assert.Equal("slotCount", Assert.Throws<ArgumentOutOfRangeException>(() => LotPackWriter.Build(Pack, plan, 4)).ParamName);
             Assert.Equal("slot", Assert.Throws<ArgumentOutOfRangeException>(() => LotPackBuilder.Build(Pack, new LevelIndex(3), plan, NoveltyWindow.Empty, LotGateBots.Instance)).ParamName);
-            Assert.False(new LotSlotLevels(plan, LotGateBots.Instance).Find(Pack, past).HasValue);
-            Assert.True(new LotSlotLevels(plan, LotGateBots.Instance).Find(Pack, LevelId.For(Pack, new LevelIndex(2)).Or(default)).HasValue);
+
+            var last = new LevelIndex(2);
+            LotLevel board = Assert.IsType<BuildResult.Built>(LotPackBuilder.Build(Pack, last, plan, NoveltyWindow.Empty, LotGateBots.Instance)).Level.Level;
+            var source = new LotSlotLevels(plan, LotGateBots.Instance);
+            Assert.False(source.Find(ValidationRecords.NameOf(Pack, past, board)).HasValue);
+            Assert.True(source.Find(ValidationRecords.NameOf(Pack, LevelId.For(Pack, last).Or(default), board)).HasValue);
         }
 
         [Fact]

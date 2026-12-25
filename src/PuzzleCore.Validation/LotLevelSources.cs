@@ -1,17 +1,21 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using PuzzleCore.Jam;
 using PuzzleCore.Randomness;
 using PuzzleCore.Records;
 
 namespace PuzzleCore.Validation
 {
-    /// <summary>Where the validator finds Covered Lot's levels, by pack id and level id (TC13).</summary>
+    /// <summary>Where the validator finds Covered Lot's levels, as a record names them: by pack id, level id and fingerprint (TC13).</summary>
     public interface ILotLevelSource
     {
-        /// <summary>The level of that id in the pack, or None when the source has none.</summary>
-        Option<LotLevel> Find(PackId pack, LevelId level);
+        /// <summary>
+        /// The level that the record names. None when the source has no level of these ids, and also when no board that it has
+        /// under them has the fingerprint.
+        /// </summary>
+        Option<LotLevel> Find(LevelRef level);
     }
 
     /// <summary>A level registered by its pack id and level id, outside the packs' slots (Q66).</summary>
@@ -27,11 +31,11 @@ namespace PuzzleCore.Validation
 
         public HandMadeLotLevels(params HandMadeLotLevel[] levels) => _levels = ReadOnlyArray.CopyOf(levels);
 
-        public Option<LotLevel> Find(PackId pack, LevelId level)
+        public Option<LotLevel> Find(LevelRef level)
         {
             foreach (HandMadeLotLevel registered in _levels)
             {
-                if (registered.Pack == pack && registered.Id == level)
+                if (registered.Pack == level.Pack && registered.Id == level.Level && LotText.Fingerprint(registered.Level) == level.Fingerprint.Hex)
                 {
                     return Option.Some(registered.Level);
                 }
@@ -42,37 +46,37 @@ namespace PuzzleCore.Validation
     }
 
     /// <summary>
-    /// The levels of the packs a host embeds, by pack id and level id (P7): what the server judges records against. The
-    /// packs are loaded before any record arrives (<see cref="LotPackLoader"/>), so a lookup never builds a level. Only a
-    /// pack's current levels are served; its retired revisions are not yet.
+    /// The levels of the packs a host embeds (P7): what the server judges records against. The packs are loaded before any
+    /// record arrives (<see cref="LotPackLoader"/>), so a lookup never builds a level. The boards that an update of a pack
+    /// has replaced or dropped are found as its current ones are, each by its own fingerprint, so a record from before the
+    /// update is judged on the board it was played on (Q155).
     /// </summary>
     public sealed class PackedLotLevels : ILotLevelSource
     {
         // Only looked up, never enumerated.
-        private readonly Dictionary<PackId, Dictionary<LevelId, LotLevel>> _packs = new Dictionary<PackId, Dictionary<LevelId, LotLevel>>();
+        private readonly Dictionary<LevelRef, LotLevel> _levels = new Dictionary<LevelRef, LotLevel>();
 
-        /// <summary>Refuses two packs of one pack id, so each lookup has one answer.</summary>
+        /// <summary>Refuses two packs of one pack id: a pack has one version here.</summary>
         public PackedLotLevels(params LotPack[] packs)
         {
+            // Only looked up, never enumerated.
+            var ids = new HashSet<PackId>();
             foreach (LotPack pack in packs)
             {
-                var levels = new Dictionary<LevelId, LotLevel>();
-                foreach (PackedLot level in pack.Levels)
-                {
-                    levels.Add(level.Level, level.Lot);
-                }
-
-                if (!_packs.TryAdd(pack.Pack, levels))
+                if (!ids.Add(pack.Pack))
                 {
                     throw new ArgumentException("Two packs have the pack id " + pack.Pack.Value + ".", nameof(packs));
+                }
+
+                foreach (PackedLot board in pack.Levels.Concat(pack.Retired))
+                {
+                    _levels.Add(new LevelRef(pack.Pack, board.Level, LevelFingerprint.OfText(LotText.Write(board.Lot))), board.Lot);
                 }
             }
         }
 
-        public Option<LotLevel> Find(PackId pack, LevelId level) =>
-            _packs.TryGetValue(pack, out Dictionary<LevelId, LotLevel>? levels) && levels.TryGetValue(level, out LotLevel? found)
-                ? Option.Some(found)
-                : Option.None<LotLevel>();
+        public Option<LotLevel> Find(LevelRef level) =>
+            _levels.TryGetValue(level, out LotLevel? found) ? Option.Some(found) : Option.None<LotLevel>();
     }
 
     /// <summary>
@@ -100,16 +104,17 @@ namespace PuzzleCore.Validation
             _bots = bots;
         }
 
-        public Option<LotLevel> Find(PackId pack, LevelId level)
+        public Option<LotLevel> Find(LevelRef level)
         {
-            if (!SlotNamed(pack, level).TryGet(out LevelIndex slot) || !_plan.Holds(slot))
+            if (!SlotNamed(level.Pack, level.Level).TryGet(out LevelIndex slot) || !_plan.Holds(slot))
             {
                 return Option.None<LotLevel>();
             }
 
-            return LotPackBuilder.Build(pack, slot, _plan, NoveltyWindow.Empty, _bots) is BuildResult.Built built
-                ? Option.Some(built.Level.Level)
-                : Option.None<LotLevel>();
+            return LotPackBuilder.Build(level.Pack, slot, _plan, NoveltyWindow.Empty, _bots) is BuildResult.Built built
+                && LotText.Fingerprint(built.Level.Level) == level.Fingerprint.Hex
+                    ? Option.Some(built.Level.Level)
+                    : Option.None<LotLevel>();
         }
 
         /// <summary>The slot the id names in the pack: None unless it is exactly the id LevelId.For gives that slot.</summary>
